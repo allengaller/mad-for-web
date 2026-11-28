@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -51,7 +52,9 @@ func run(cmd string, args []string) error {
 		return runConfig()
 	case "build":
 		return runBuild(args)
-	case "serve", "open", "bench", "watch":
+	case "bench":
+		return runBench(args)
+	case "serve", "open", "watch":
 		cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -161,6 +164,63 @@ func loadConfig() (config.Config, error) {
 		return cfg, errors.New("未注册任何源：创建 pvc.json 或执行 pvc source add <标签> <目录>")
 	}
 	return cfg, nil
+}
+
+func runBench(args []string) error {
+	fs := flag.NewFlagSet("bench", flag.ExitOnError)
+	files := fs.Int("files", 3500, "确定性语料 md 文件数")
+	iters := fs.Int("iters", 30, "每查询迭代次数")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp("", "pvc-bench-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+
+	fmt.Printf("语料生成中（%d 文件，确定性）…\n", *files)
+	if _, err := fixture.Generate(filepath.Join(tmp, "src"),
+		fixture.Options{Files: *files, HTML: 12, Dirty: true}); err != nil {
+		return err
+	}
+	t0 := time.Now()
+	st, err := indexer.BuildSource(config.Source{Key: "bench", Name: "基准", Root: filepath.Join(tmp, "src")},
+		filepath.Join(tmp, "out"), nil,
+		indexer.Options{HTML: true, NoAsOf: true, ShardMaxBytes: 4 << 20})
+	if err != nil {
+		return err
+	}
+	buildMs := time.Since(t0).Milliseconds()
+	fmt.Printf("构建: %d 文件 / %d 记录 / %d 分片 · %dms（预算 <300ms）\n",
+		st.Files, st.Records, st.Shards, buildMs)
+
+	recs, inv, err := indexer.LoadForSearch(filepath.Join(tmp, "out"))
+	if err != nil {
+		return err
+	}
+	queries := indexer.GoldenQueries()
+	var samples []float64
+	for i := 0; i < *iters; i++ {
+		for _, q := range queries {
+			t1 := time.Now()
+			indexer.SearchRecords(recs, inv, q, 20)
+			samples = append(samples, float64(time.Since(t1).Microseconds())/1000)
+		}
+	}
+	sort.Float64s(samples)
+	pct := func(p float64) float64 {
+		i := int(p / 100 * float64(len(samples)-1))
+		return samples[i]
+	}
+	fmt.Printf("检索（%d 查询 × %d 迭代）: p50=%.2fms · p95=%.2fms · p99=%.2fms（预算 p95 <10ms）\n",
+		len(queries), *iters, pct(50), pct(95), pct(99))
+	budgetOK := pct(95) < 10 && buildMs < 300
+	if !budgetOK {
+		return errors.New("预算未达标")
+	}
+	fmt.Println("✓ 预算达标（构建 <300ms · 检索 p95 <10ms）")
+	return nil
 }
 
 // copyDir recursively copies src → dst (reader assets into pvc-data/app/).
