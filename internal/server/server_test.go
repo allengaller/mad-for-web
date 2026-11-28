@@ -27,7 +27,7 @@ func testHandler(t *testing.T) http.Handler {
 		Content:  config.ContentOpts{HTML: "iframe", AllowScripts: true},
 		Search:   config.SearchOpts{TopK: 20},
 	}
-	h, _, err := Handler(cfg, Options{TempRoot: root})
+	h, _, _, err := Handler(cfg, Options{TempRoot: root})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestServeConfiguredSources(t *testing.T) {
 		Search:  config.SearchOpts{TopK: 20},
 	}
 	// TempRoot 为空 = 服务配置源（走真实 BuildAll 到 OutDir）
-	h, _, err := Handler(cfg, Options{})
+	h, _, _, err := Handler(cfg, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
