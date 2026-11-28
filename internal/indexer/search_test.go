@@ -140,7 +140,7 @@ func TestSearchContract(t *testing.T) {
 	}
 	buildBudget, p95Budget := time.Duration(300*time.Millisecond), 10*time.Millisecond
 	if os.Getenv("CI") != "" {
-		buildBudget, p95Budget = 2 * time.Second, 50*time.Millisecond
+		buildBudget, p95Budget = 2*time.Second, 50*time.Millisecond
 	}
 	samples := []time.Duration{}
 	for iter := 0; iter < 20; iter++ {
