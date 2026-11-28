@@ -1,6 +1,7 @@
-# pvc-wiki 设计与选型 v0.2
+# pvc-wiki 设计与选型 v0.3
 
-> v0.2（2026-11-28）：新增 §8 性能工程、§9 工程成熟度；里程碑同步升级。
+> v0.3（2026-11-28）：**索引器定稿 Go 单实现**（§2.1/§4/§8/§9 重写）——v0.2 的「双实现契约」被取代：协议 + golden fixture 即契约，Python 退出用户路径。
+> v0.2（2026-11-28）：新增 §8 性能工程、§9 工程成熟度。
 
 > 中文简称：pvc-wiki 设计文档
 
@@ -40,23 +41,29 @@
         模式③serve（可选，零构建直读）
 ```
 
-### 2.1 索引器 `pvc.py`
+### 2.1 索引器 `pvc`（Go 单实现，v0.3 定稿）
 
-单文件、仅 stdlib（`pathlib/re/json/argparse/http.server`）：
+Go 静态二进制，**零运行时依赖**（用户不需要 Python、不需要 Node）：
 
-| 命令 | 行为 | 预算 |
+| 命令 | 行为 | 预算（3,400 页 / 20MB） |
 |---|---|---|
-| `python3 pvc.py build <root>` | 扫描 `*.md` → 产 `pvc-data/`；打开 reader | 3,400 页 **< 3s** |
-| `python3 pvc.py serve <root> [--port 8765]` | 内存索引 + 零构建直读（fetch 模式） | 即起即用 |
-| `python3 pvc.py watch <root>` | 增量重建（mtime 对比），P2 | — |
+| `pvc build <root>` | 扫描 `*.md` → 产 `pvc-data/` | **< 300ms**（增量 < 30ms） |
+| `pvc serve <root> [--port]` | `embed` 内嵌 reader，内存索引直读 | 即起即用 |
+| `pvc open <root>` | build + 起临时 serve + 开浏览器 | 一条命令到可读 |
+| `pvc bench <root>` | 构建/检索 p50/p95/p99 | 进 golden 断言 |
+| `pvc watch <root>` | fsnotify 增量重建 | M3 |
 
-**极速的关键决策：不预转 HTML。** portal 的 `build_portal.py` 全量 md→HTML 转换是构建耗时大头；pvc-wiki 分片直接存**原始 md**，渲染移到客户端按页进行（单页 < 5ms），构建退化为「读文件 + 正则提 frontmatter + JSON dump」纯 IO 操作。
+Go 的三个决定性优势：**goroutine 并行**遍历解析（20MB IO 并发吃满）；**`embed` 把 reader 打进二进制**——单二进制即完整产品；`GOOS/GOARCH` + goreleaser 一条命令三平台发布。
+
+**极速的关键决策不变：不预转 HTML**——分片存原始 md，渲染在客户端按页进行（单页 < 5ms）。构建退化为「并行 IO + 头部 4KB 正则提 frontmatter + JSON 编码」。
 
 frontmatter 识别（全部可选，缺了不报错）：`title`/`name_zh` → 标题；`summary` → 摘要；`updated`/`created` → 日期；`aliases` → 检索别名；`tier` → 主题色标记。无 frontmatter 的文件回退 H1 → 文件名。
 
+仓库布局：`cmd/pvc/`（入口）· `internal/indexer|protocol|server/` · `web/`（reader，go:embed）· `testdata/`（golden fixture = 契约锚点）。
+
 ### 2.2 阅读器 `reader/`
 
-vanilla JS 单页（对齐 portal 生产版架构，无框架无构建链）：
+vanilla JS 单页（对齐 portal 生产版架构，无框架无构建链；**Go 只做索引器侧，reader 保持 vanilla JS**——WASM 参与渲染只增复杂度无收益，不动）：
 
 - **三视图**：检索（结果表）/ 树（目录章节）/ 阅读（页内渲染），hash 路由（`#q=` `#read=`）前进后退可用。
 - **键盘流**（阅读器的灵魂）：`/` 聚焦检索 → 输入即搜 → `↑↓` 预览选择 → `Enter` 进入阅读 → `Esc` 返回结果 → `[` `]` 上一篇/下一篇（按树序）。
@@ -69,9 +76,9 @@ vanilla JS 单页（对齐 portal 生产版架构，无框架无构建链）：
 
 | 模式 | 场景 | 依赖 |
 |---|---|---|
-| ① build + file:// 双击 | 主路径，离线可用 | Python（一次构建） |
-| ② build + 本地静态 serve | 想要 URL/刷新体验 | 同上 + http.server |
-| ③ serve 直读 | 临时看一个库，不想落产物 | 无（零构建） |
+| ① build + file:// 双击 | 主路径，离线可用 | `pvc` 二进制（一次构建） |
+| ② build + 本地静态 serve | 想要 URL/刷新体验 | 同上 |
+| ③ serve 直读 | 临时看一个库，不想落产物；reader 内嵌二进制 | `pvc`（零构建） |
 
 ---
 
@@ -95,11 +102,10 @@ window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
 
 | 方案 | 构建 | file:// | 3,400 页索引 | 依赖 | 判定 |
 |---|---|---|---|---|---|
-| **A. vanilla JS reader + Python stdlib 索引器（选定）** | 秒级×1 | ✅ 双击 | <3s | **0** | 复用 portal 验证过的架构，风险最低 |
+| **A′. vanilla JS reader + Go 单实现索引器（v0.3 选定）** | 秒级×1 | ✅ 双击 | **<0.3s** | **0 运行时**（单二进制） | 一次编译处处运行；embed 内嵌 reader=单二进制完整产品；v0.2 的 A/E 双实现方案被取代 |
 | B. MkDocs / VitePress / Docusaurus | 分钟级 | 需 server | 慢 | 重 | 违背 G1/G3；mkdocs 全量构建 ai-guru 需分钟级 |
 | C. React/Vue SPA | 构建链 | 需产物 | — | node 全家桶 | 过度设计；阅读器 UI 复杂度配不上框架收益 |
-| D. File System Access API 目录即选即读 | **0** | 安全上下文行为各浏览器不一 | 前端全量扫描慢 | 0 | P3 彩蛋：作为「无 Python 环境」的兜底入口 |
-| E. Go/Rust 单二进制索引器 | 编译+分发 | server 可 | ~0.1s | 二进制 | **不作为备胎、作为可选加速器**（§8.1 双实现契约）：PATH 探测到就用，探测不到退 Python；协议不变 |
+| D. File System Access API 目录即选即读 | **0** | 安全上下文行为各浏览器不一 | 前端全量扫描慢 | 0 | P3 彩蛋：作为「手边无 pvc 二进制」的兜底入口 |
 
 **为何不是「直接用 portal」**：portal 与 ai-guru 的 frontmatter 约定、四面数据、mkdocs 口径强耦合；pvc-wiki 把「秒级索引 + file:// 阅读」这个被验证的内核抽出来做成通用框架，反过来也能服务其他仓库（如 ai-guru-console 的研究稿、其他项目文档）。
 
@@ -113,20 +119,20 @@ window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
 
 ---
 
-## 6. 里程碑（v0.2 升级）
+## 6. 里程碑（v0.3 升级）
 
 | 阶段 | 内容 | 验收 |
 |---|---|---|
-| **M0（已完成）** | repo + 本设计定稿（v0.1→v0.2） | 本文档 |
-| **M1** | `pvc.py build`（含 NUL 守卫/确定性构建/增量缓存）+ 倒排一级检索 + reader 三视图键盘流 + **测试三件**（pytest 单元 / golden 20 条 / Py↔JS 一致性对拍） | ai-guru wiki 实测：索引 <3s（优化后冲 <1.5s）/ file:// 双击全流程 / 检索 p95 <10ms / 一致性对拍逐位相等 |
-| **M2** | console 内容根实测 + serve 模式（预压缩 .gz）+ 超大页懒渲染 + IndexedDB 分片缓存 + 自托管狗粮（本仓 docs/ 挂 Pages demo） | console 五层树还原正确 / 二次访问零重复加载 / CI 三线绿 |
-| **M3** | `pvc-native` 加速器评估（Go，触发条件：Python 索引 >1.5s）/ Web Worker 倒排（触发：50k 页）/ FSA 彩蛋 | 触发条件驱动 |
+| **M0（已完成）** | repo + 设计定稿（v0.1→v0.3，索引器 Go 单实现定稿） | 本文档 |
+| **M1** | Go 索引器 `pvc build/bench`（NUL 守卫/确定性构建/增量缓存/倒排一级检索）+ reader 三视图键盘流 + **测试三件**（go test / golden 20 条 / Go↔JS 对拍） | ai-guru wiki 实测：全量 <300ms / 增量 <30ms / file:// 双击全流程 / 检索 p95 <10ms / 对拍逐位相等 |
+| **M2** | `pvc serve/open`（embed reader）+ goreleaser 三平台发布 + console 实测 + IndexedDB 缓存 + 超大页懒渲染 + 自托管狗粮（本仓 docs/ Pages demo） | console 五层树还原正确 / 二次访问 0 IO / `go install` 可装可用 / CI 全绿 |
+| **M3** | `pvc watch`（fsnotify）/ Web Worker 倒排（触发：50k 页）/ FSA 彩蛋 | 触发条件驱动 |
 
 ## 7. 待拍板（留用户决策）
 
 1. **仓库可见性**：本次按 public 创建（框架定位利于开源）；要改 private 一条命令 `gh repo edit allengaller/pvc-wiki --visibility private`。
 2. **阅读主题**：默认跟系统（深浅自适应）还是固定暗色（ai-guru 门户是暗色企业风）。
-3. **`pvc` 命令名**：脚本名用 `pvc.py` 还是 `pvcwiki.py`（避免与 Kubernetes 的 PVC 缩写混淆）。
+3. **分发通道**：GitHub Releases 预编译二进制为主、`go install` 为辅——是否再加 Homebrew tap（命令名定 `pvc`，已无 `.py` 后缀歧义，与 Kubernetes PVC 缩写撞名风险接受）。
 
 ---
 
@@ -134,18 +140,17 @@ window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
 
 原则：**极致 = 预算门禁 + 实测校准**，每个数字都进 CI/回归，不凭感觉优化。下表为估算，M1 建立基线后回填实测。
 
-### 8.1 L1 构建层：秒级 → 亚秒级
+### 8.1 L1 构建层：Go 原生亚秒级（v0.3 定稿）
 
-| 手段 | 说明 | 预期收益（3,400 页 / 20MB，估算） |
+| 手段 | 说明 | 预期（3,400 页 / 20MB，估算） |
 |---|---|---|
-| 基线预算 | v0.1 的 <3s 是及格线，不是终点 | — |
-| `os.scandir` 单次遍历 | 不走 `rglob` 二次 stat；目录/文件一次扫完 | -20~30% |
-| bytes 级 frontmatter 提取 | 只解头部 4KB 再定位 `---` 边界，全文不 decode（仅分片存原始 bytes） | -30~40% |
-| 紧凑 JSON 落盘 | `separators=(",", ":")` + `ensure_ascii=False`，一次 dump | -10% |
-| **增量构建** | `.pvc-cache.json` 记录 mtime+size 指纹，重建只处理变更集 | 重构建 **<100ms** |
-| **双实现契约** | `pvc.py`（参考实现）↔ `pvc-native`（可选加速器，Go 实现，PATH 探测发现即用） | native ~**0.2s** |
+| goroutine 并行遍历+解析 | errgroup worker 池分片目录树，IO 并发吃满 | 全量 **<300ms** |
+| bytes 级 frontmatter 提取 | 只解头部 4KB 定位 `---` 边界，全文零 decode（分片存原始 bytes） | 并入上项 |
+| 紧凑 JSON 编码 | `encoding/json` + `SetEscapeHTML(false)`，一次 encode | 并入上项 |
+| **增量构建** | `.pvc-cache.json`（mtime+size 指纹）只处理变更集 | 重构建 **<30ms** |
+| **单实现纪律** | 协议（§3）+ golden fixture 即契约，**不留第二实现当"保险"**——契约用对拍测试锁死，比双实现的漂移风险更小 | — |
 
-**双实现契约**是关键工程决策：CLI 参数与产物协议（§3）都不变，实现可替换可并存——性能极致（native 0.2s）与零依赖分发（Python 3s 兜底）不必二选一，M3 按触发条件启动。
+> v0.2 的「双实现契约」（Python 参考 ↔ Go 加速器）在 v0.3 被取代：Go 直接成为唯一实现。取舍：损失「单文件脚本可读可改」的 hackability，换来 **10× 性能、零运行时分发、单二进制产品形态**；协议冻结 + golden 对拍保证未来任何重写（含 Rust）有据可依。
 
 ### 8.2 L2 数据层：首屏无感
 
@@ -163,13 +168,13 @@ window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
 
 ### 8.4 极致量级对照（估算，M1 回填）
 
-| 指标 | v0.1（及格） | v0.2 Python 极致 | v0.2 native |
-|---|---|---|---|
-| 全量索引 3,400 页 | <3s | **<1.5s** | ~0.2s |
-| 增量重索引 | 无 | **<100ms** | ~30ms |
-| 检索 p95 | <20ms | **<10ms**（一级 <2ms） | 同左 |
-| 首屏可交互 | ~1s | **<300ms** | 同左 |
-| 二次访问分片加载 | 每次全量 | **0**（IndexedDB 命中） | 同左 |
+| 指标 | v0.1（及格） | v0.3 Go 定稿目标 |
+|---|---|---|
+| 全量索引 3,400 页 | <3s | **<300ms** |
+| 增量重索引 | 无 | **<30ms** |
+| 检索 p95 | <20ms | **<10ms**（倒排一级 <2ms） |
+| 首屏可交互 | ~1s | **<300ms** |
+| 二次访问分片加载 | 每次全量 | **0**（IndexedDB 命中） |
 
 ---
 
@@ -177,16 +182,16 @@ window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
 
 ### 9.1 测试三件（M1 全部落地）
 
-1. **pytest 单元**：frontmatter 边界（无 FM/畸形 YAML/BOM）、分片切分（4MB 阈值/shardSplit 正确性）、增量指纹、NUL 隔离。
+1. **go test 表驱动单元**：frontmatter 边界（无 FM/畸形 YAML/BOM）、分片切分（4MB 阈值/shardSplit 正确性）、增量指纹、NUL 隔离；`-race` 进 CI。
 2. **golden 检索回归 20 条**：含 `expect_empty` 错误态——portal 成熟模式直接继承。
-3. **Py↔JS 打分一致性自动对拍**（portal 从未自动化过的关键一步）：pytest 调 `node:test` 跑 reader 同款打分函数，对拍同一 fixture 的 top-K，**必须逐位相等**——打分公式双端镜像历来靠人肉盯，这里变成 CI 断言。
+3. **Go↔JS 打分一致性自动对拍**（portal 从未自动化过的关键一步）：go test 调 `node:test` 跑 reader 同款打分函数，对拍同一 fixture 的 top-K，**必须逐位相等**——打分公式双端镜像历来靠人肉盯，这里变成 CI 断言。fixture 即契约的锚点。
 
 ### 9.2 CI 与发布纪律
 
-- **GitHub Actions**：pytest + 一致性对拍 + node:test，py3.11/3.12/3.13 × node 20 矩阵；构建冒烟用**确定性合成 fixture**（生成 3,500 文件，宽预算防 runner 抖动）。
+- **GitHub Actions**：go test（`-race` / `-bench` 烟测）+ golangci-lint + 一致性对拍，go 1.22/1.23 × node 20 矩阵；构建冒烟用**确定性合成 fixture**（生成 3,500 文件，宽预算防 runner 抖动）。
 - **确定性构建**：目录遍历排序、产物无随机时间戳（`--no-asOf`）、稳定分片名 → 产物可 diff、可入 git（portal 的 asOf 抖动问题在这根治）。
 - **协议版本握手**：产物头 `__PVC_PROTOCOL__` + `contentHash`；reader 遇不认识版本 → 「数据由旧版索引器生成，请重跑 build」横幅，**拒绝静默错读**（portal 曾靠人肉记「改打分三处同步」）。
-- 发布：semver tag + CHANGELOG；`pvc.py` 单文件自包含，`cp` 即安装。
+- 发布：**goreleaser** 一条命令三平台二进制 + checksums + semver tag；`go install github.com/allengaller/pvc-wiki/cmd/pvc@latest` 与 GitHub Releases 双通道。
 
 ### 9.3 健壮性（源自真实事故）
 
