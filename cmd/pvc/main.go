@@ -15,6 +15,7 @@ import (
 	"github.com/allengaller/pvc-core/internal/config"
 	"github.com/allengaller/pvc-core/internal/fixture"
 	"github.com/allengaller/pvc-core/internal/indexer"
+	"github.com/allengaller/pvc-core/internal/server"
 )
 
 const planHint = "该子命令在后续阶段落地（docs/PLAN.md）"
@@ -54,7 +55,11 @@ func run(cmd string, args []string) error {
 		return runBuild(args)
 	case "bench":
 		return runBench(args)
-	case "serve", "open", "watch":
+	case "serve":
+		return runServe(args, false)
+	case "open":
+		return runServe(args, true)
+	case "watch":
 		cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -256,6 +261,50 @@ func runConfig() error {
 	}
 	fmt.Println(string(out))
 	return nil
+}
+
+func runServe(args []string, autoOpen bool) error {
+	cmdName := "serve"
+	if autoOpen {
+		cmdName = "open"
+	}
+	fs := flag.NewFlagSet(cmdName, flag.ExitOnError)
+	port := fs.Int("port", 8765, "监听端口（仅绑定 127.0.0.1）")
+	source := fs.String("source", "", "仅服务指定源 key（默认全部注册源）")
+	noOpen := fs.Bool("no-open", false, "不自动开浏览器")
+	// 位置参数（可选 root）允许出现在任意位置：按带值表分离 flag 与位置参数
+	takesValue := map[string]bool{"port": true, "source": true}
+	var positional []string
+	var flagArgs []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if !strings.HasPrefix(a, "-") {
+			positional = append(positional, a)
+			continue
+		}
+		flagArgs = append(flagArgs, a)
+		name := strings.TrimLeft(a, "-")
+		if !strings.Contains(name, "=") && takesValue[name] && i+1 < len(args) {
+			i++
+			flagArgs = append(flagArgs, args[i])
+		}
+	}
+	if err := fs.Parse(flagArgs); err != nil {
+		return err
+	}
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	opt := server.Options{
+		Addr:   fmt.Sprintf("127.0.0.1:%d", *port),
+		Open:   autoOpen && !*noOpen,
+		Source: *source,
+	}
+	if len(positional) > 0 {
+		opt.TempRoot = config.ExpandTilde(positional[0]) // 零构建直读任意目录
+	}
+	return server.Serve(cfg, opt)
 }
 
 func runGenFixture(args []string) error {
