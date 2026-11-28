@@ -7,9 +7,13 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/allengaller/pvc-core/internal/config"
 	"github.com/allengaller/pvc-core/internal/fixture"
+	"github.com/allengaller/pvc-core/internal/indexer"
 )
 
 const planHint = "该子命令在后续阶段落地（docs/PLAN.md）"
@@ -45,7 +49,9 @@ func run(cmd string, args []string) error {
 	switch cmd {
 	case "config":
 		return runConfig()
-	case "build", "serve", "open", "bench", "watch":
+	case "build":
+		return runBuild(args)
+	case "serve", "open", "bench", "watch":
 		cfg, err := loadConfig()
 		if err != nil {
 			return err
@@ -63,6 +69,80 @@ func run(cmd string, args []string) error {
 		usage()
 		return fmt.Errorf("未知命令 %q", cmd)
 	}
+}
+
+func runBuild(args []string) error {
+	fs := flag.NewFlagSet("build", flag.ExitOnError)
+	strict := fs.Bool("strict", false, "有隔离文件时以失败退出")
+	noAsOf := fs.Bool("no-asOf", false, "产物不带 asOf（可 diff 入 git）")
+	report := fs.String("report", "", "统计 JSON 输出路径")
+	source := fs.String("source", "", "仅构建指定源 key（默认全部）")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	opt := indexer.Options{
+		Strict:        *strict,
+		NoAsOf:        *noAsOf,
+		HTML:          cfg.Content.HTML != "off",
+		Exclude:       cfg.Build.ExcludeDirs,
+		ShardMaxBytes: cfg.Build.ShardMaxBytes,
+	}
+	start := time.Now()
+	var stats []indexer.Stats
+	if *source != "" {
+		var src *config.Source
+		for i := range cfg.Sources {
+			if cfg.Sources[i].Key == *source {
+				src = &cfg.Sources[i]
+				break
+			}
+		}
+		if src == nil {
+			return fmt.Errorf("未注册源：%s", *source)
+		}
+		st, err := indexer.BuildSource(*src, filepath.Join(cfg.Build.OutDir, src.Key), cfg.Build.ExcludeDirs, opt)
+		if err != nil {
+			return err
+		}
+		stats = []indexer.Stats{st}
+	} else {
+		if stats, err = indexer.BuildAll(cfg, opt); err != nil {
+			return err
+		}
+	}
+	total := time.Since(start)
+	var files, records, pages, shards, skipped int
+	for _, st := range stats {
+		files += st.Files
+		records += st.Records
+		pages += st.Pages
+		shards += st.Shards
+		skipped += st.ShardsSkipped
+		fmt.Printf("  [%s] 文件 %d · 记录 %d（html %d）· 分片 %d（跳写 %d）· %dms\n",
+			st.Source, st.Files, st.Records, st.Pages, st.Shards, st.ShardsSkipped, st.ElapsedMs)
+		if len(st.Quarantined) > 0 {
+			fmt.Printf("    隔离 %d：%s\n", len(st.Quarantined), strings.Join(st.Quarantined, ", "))
+		}
+		if len(st.Oversized) > 0 {
+			fmt.Printf("    超限分片：%s\n", strings.Join(st.Oversized, ", "))
+		}
+	}
+	fmt.Printf("✓ %d 源 / %d 文件 / %d 记录 / %d 分片（净 %d）· 总耗时 %dms\n",
+		len(stats), files, records, shards, skipped, total.Milliseconds())
+	if *report != "" {
+		out, err := json.MarshalIndent(map[string]any{
+			"totalMs": total.Milliseconds(), "sources": stats,
+		}, "", "  ")
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(*report, out, 0o644)
+	}
+	return nil
 }
 
 func loadConfig() (config.Config, error) {
