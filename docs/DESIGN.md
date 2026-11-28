@@ -1,4 +1,6 @@
-# pvc-wiki 设计与选型 v0.1
+# pvc-wiki 设计与选型 v0.2
+
+> v0.2（2026-11-28）：新增 §8 性能工程、§9 工程成熟度；里程碑同步升级。
 
 > 中文简称：pvc-wiki 设计文档
 
@@ -97,7 +99,7 @@ window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
 | B. MkDocs / VitePress / Docusaurus | 分钟级 | 需 server | 慢 | 重 | 违背 G1/G3；mkdocs 全量构建 ai-guru 需分钟级 |
 | C. React/Vue SPA | 构建链 | 需产物 | — | node 全家桶 | 过度设计；阅读器 UI 复杂度配不上框架收益 |
 | D. File System Access API 目录即选即读 | **0** | 安全上下文行为各浏览器不一 | 前端全量扫描慢 | 0 | P3 彩蛋：作为「无 Python 环境」的兜底入口 |
-| E. Go/Rust 单二进制索引器 | 编译+分发 | server 可 | ~0.1s | 二进制 | P2 观察：若 Python 索引不达标（>5s）再上 |
+| E. Go/Rust 单二进制索引器 | 编译+分发 | server 可 | ~0.1s | 二进制 | **不作为备胎、作为可选加速器**（§8.1 双实现契约）：PATH 探测到就用，探测不到退 Python；协议不变 |
 
 **为何不是「直接用 portal」**：portal 与 ai-guru 的 frontmatter 约定、四面数据、mkdocs 口径强耦合；pvc-wiki 把「秒级索引 + file:// 阅读」这个被验证的内核抽出来做成通用框架，反过来也能服务其他仓库（如 ai-guru-console 的研究稿、其他项目文档）。
 
@@ -111,17 +113,86 @@ window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
 
 ---
 
-## 6. 里程碑
+## 6. 里程碑（v0.2 升级）
 
 | 阶段 | 内容 | 验收 |
 |---|---|---|
-| **M0（本次）** | repo + 本设计定稿 | 本文档 |
-| **M1** | `pvc.py build` + reader 三视图 + 键盘流 | ai-guru wiki 实测：索引 <3s / file:// 双击全流程 / golden 20 条检索回归 |
-| **M2** | console 内容根实测 + serve 模式 + 超大页懒渲染 | console 五层树还原正确 / serve 零构建可用 |
-| **M3** | watch 增量 / FSA 彩蛋 / Go 索引器评估（按需） | 触发条件驱动 |
+| **M0（已完成）** | repo + 本设计定稿（v0.1→v0.2） | 本文档 |
+| **M1** | `pvc.py build`（含 NUL 守卫/确定性构建/增量缓存）+ 倒排一级检索 + reader 三视图键盘流 + **测试三件**（pytest 单元 / golden 20 条 / Py↔JS 一致性对拍） | ai-guru wiki 实测：索引 <3s（优化后冲 <1.5s）/ file:// 双击全流程 / 检索 p95 <10ms / 一致性对拍逐位相等 |
+| **M2** | console 内容根实测 + serve 模式（预压缩 .gz）+ 超大页懒渲染 + IndexedDB 分片缓存 + 自托管狗粮（本仓 docs/ 挂 Pages demo） | console 五层树还原正确 / 二次访问零重复加载 / CI 三线绿 |
+| **M3** | `pvc-native` 加速器评估（Go，触发条件：Python 索引 >1.5s）/ Web Worker 倒排（触发：50k 页）/ FSA 彩蛋 | 触发条件驱动 |
 
 ## 7. 待拍板（留用户决策）
 
 1. **仓库可见性**：本次按 public 创建（框架定位利于开源）；要改 private 一条命令 `gh repo edit allengaller/pvc-wiki --visibility private`。
 2. **阅读主题**：默认跟系统（深浅自适应）还是固定暗色（ai-guru 门户是暗色企业风）。
 3. **`pvc` 命令名**：脚本名用 `pvc.py` 还是 `pvcwiki.py`（避免与 Kubernetes 的 PVC 缩写混淆）。
+
+---
+
+## 8. 性能工程（v0.2 补强）
+
+原则：**极致 = 预算门禁 + 实测校准**，每个数字都进 CI/回归，不凭感觉优化。下表为估算，M1 建立基线后回填实测。
+
+### 8.1 L1 构建层：秒级 → 亚秒级
+
+| 手段 | 说明 | 预期收益（3,400 页 / 20MB，估算） |
+|---|---|---|
+| 基线预算 | v0.1 的 <3s 是及格线，不是终点 | — |
+| `os.scandir` 单次遍历 | 不走 `rglob` 二次 stat；目录/文件一次扫完 | -20~30% |
+| bytes 级 frontmatter 提取 | 只解头部 4KB 再定位 `---` 边界，全文不 decode（仅分片存原始 bytes） | -30~40% |
+| 紧凑 JSON 落盘 | `separators=(",", ":")` + `ensure_ascii=False`，一次 dump | -10% |
+| **增量构建** | `.pvc-cache.json` 记录 mtime+size 指纹，重建只处理变更集 | 重构建 **<100ms** |
+| **双实现契约** | `pvc.py`（参考实现）↔ `pvc-native`（可选加速器，Go 实现，PATH 探测发现即用） | native ~**0.2s** |
+
+**双实现契约**是关键工程决策：CLI 参数与产物协议（§3）都不变，实现可替换可并存——性能极致（native 0.2s）与零依赖分发（Python 3s 兜底）不必二选一，M3 按触发条件启动。
+
+### 8.2 L2 数据层：首屏无感
+
+- **两级加载**：`tree.js`（KB 级）先到先渲染骨架与树导航；`index.js`（~1.3MB）经 `requestIdleCallback` 闲时解析——首屏 <300ms，索引就绪 <500ms，全程无感。
+- **IndexedDB 分片缓存**：index 头带 `contentHash`，reader 命中即跳过 shard 加载——**二次访问零重复 IO**（Chrome/Edge file:// 可用；Safari 检测降级为直读）。
+- **预压缩**：build 同时产出 `*.gz`（stdlib gzip，零依赖），serve 模式带 `Content-Encoding` 直发——线上传输体积 -70%。
+
+### 8.3 L3 检索层：毫秒级管线
+
+- **二级检索管线**（v0.1 线性打分的升级）：
+  - 一级（构建期倒排索引）：CJK **bigram** + 拉丁词元，只覆盖 title/path/aliases（不进摘要，控体积 ≈ +1MB）→ 命中数 ≥K 直接返回，典型 **<2ms**；中文短语查询从「整段子串匹配」升级为词元命中——这同时修掉 v0.1 对中文查询的一个隐性弱点。
+  - 二级（摘要线性兜底）：一级结果不足 K 时线性扫摘要（预 lowercase 落盘，查询期零正则），<20ms 封顶。
+- **预算进回归**：`--bench` 输出 p50/p95/p99 查询延迟，golden 断言 p95 <10ms；CI 跑宽预算冒烟（runner 有抖动，本地严线）。
+- 规模触发器：50k 页以上倒排迁入 Web Worker（P3，按需）。
+
+### 8.4 极致量级对照（估算，M1 回填）
+
+| 指标 | v0.1（及格） | v0.2 Python 极致 | v0.2 native |
+|---|---|---|---|
+| 全量索引 3,400 页 | <3s | **<1.5s** | ~0.2s |
+| 增量重索引 | 无 | **<100ms** | ~30ms |
+| 检索 p95 | <20ms | **<10ms**（一级 <2ms） | 同左 |
+| 首屏可交互 | ~1s | **<300ms** | 同左 |
+| 二次访问分片加载 | 每次全量 | **0**（IndexedDB 命中） | 同左 |
+
+---
+
+## 9. 工程成熟度（v0.2 补强）
+
+### 9.1 测试三件（M1 全部落地）
+
+1. **pytest 单元**：frontmatter 边界（无 FM/畸形 YAML/BOM）、分片切分（4MB 阈值/shardSplit 正确性）、增量指纹、NUL 隔离。
+2. **golden 检索回归 20 条**：含 `expect_empty` 错误态——portal 成熟模式直接继承。
+3. **Py↔JS 打分一致性自动对拍**（portal 从未自动化过的关键一步）：pytest 调 `node:test` 跑 reader 同款打分函数，对拍同一 fixture 的 top-K，**必须逐位相等**——打分公式双端镜像历来靠人肉盯，这里变成 CI 断言。
+
+### 9.2 CI 与发布纪律
+
+- **GitHub Actions**：pytest + 一致性对拍 + node:test，py3.11/3.12/3.13 × node 20 矩阵；构建冒烟用**确定性合成 fixture**（生成 3,500 文件，宽预算防 runner 抖动）。
+- **确定性构建**：目录遍历排序、产物无随机时间戳（`--no-asOf`）、稳定分片名 → 产物可 diff、可入 git（portal 的 asOf 抖动问题在这根治）。
+- **协议版本握手**：产物头 `__PVC_PROTOCOL__` + `contentHash`；reader 遇不认识版本 → 「数据由旧版索引器生成，请重跑 build」横幅，**拒绝静默错读**（portal 曾靠人肉记「改打分三处同步」）。
+- 发布：semver tag + CHANGELOG；`pvc.py` 单文件自包含，`cp` 即安装。
+
+### 9.3 健壮性（源自真实事故）
+
+**NUL 守卫**（2026-11-25 ai-guru 事故的直接教训：某工具把 22 个 md 的行内代码就地吞成 NUL，静默进了构建链路）：索引器逐文件做 NUL 字节与 UTF-8 校验——腐蚀文件进**隔离清单**并告警，绝不写入产物；`--strict` 时退出 1 让 CI 拦截。顺带解决「编码不明的脏文件污染整个 shard」这类长尾。
+
+### 9.4 可观测
+
+- build 末尾输出统计表（文件数/字节/分片分布/最大 10 页/隔离清单），`--report json` 机器可读；
+- reader 的 shard 缺失、协议不匹配、离线降级均有显式 UI 态（portal 的四态真实化传统）。
