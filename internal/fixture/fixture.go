@@ -11,8 +11,8 @@ import (
 
 // Options control corpus shape. Zero fields fall back to documented defaults.
 type Options struct {
-	Files int // md files (default 3500, spread over 20 top dirs)
-	HTML  int // native html pages (default 0)
+	Files int  // md files (default 3500, spread over 20 top dirs)
+	HTML  int  // native html pages (default 0)
 	Dirty bool // NUL / broken-frontmatter / BOM specimens
 	Seed  uint64
 }
