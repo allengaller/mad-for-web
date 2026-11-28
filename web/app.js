@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var state = { q: '', p: '', read: '', sel: 0 };
+  var state = { q: '', p: '', read: '', src: '', sel: 0 };
   var DATA_BASE = (function () {
     var p = location.pathname.replace(/\\/g, '/');
     return p.indexOf('/app/') >= 0 ? '../' : 'data/';
@@ -49,22 +49,36 @@
   }
 
   var curKey = null;
+  function sourceByKey(key) {
+    if (!sources || !sources.sources) return null;
+    for (var i = 0; i < sources.sources.length; i++) {
+      if (sources.sources[i].key === key) return sources.sources[i];
+    }
+    return null;
+  }
+  function desiredKey() {
+    return (state.src && sourceByKey(state.src) ? state.src : null) ||
+      (sources && sources.active) ||
+      (sources && sources.sources && sources.sources[0] && sources.sources[0].key) || '';
+  }
   function ensureSourceData(cb) {
-    var info = activeInfo();
-    if (!info) { cb('no-source'); return; }
-    if (curKey === info.key) { cb(null); return; }
-    var base = DATA_BASE + encodeURIComponent(info.key) + '/';
+    if (!sources || !sources.sources || !sources.sources.length) { cb('no-source'); return; }
+    var key = desiredKey();
+    if (curKey === key) { cb(null); return; }
+    var base = DATA_BASE + encodeURIComponent(key) + '/';
     inject(base + 'index.js', function () {
       index = window.__PVC_INDEX__ || null;
       inject(base + 'tree.js', function () {
         tree = window.__PVC_TREE__ || null;
         inject(base + 'inverted.js', function () {
           inverted = window.__PVC_INVERTED__ || null;
-          curKey = info.key;
+          curKey = key;
+          pathSet = null;
           renderTree(); renderTabs();
           cb(null);
         }, function () {
-          inverted = null; curKey = info.key;
+          inverted = null; curKey = key;
+          pathSet = null;
           renderTree(); renderTabs();
           cb(null); // 无倒排（旧产物）→ 线性兜底
         });
@@ -352,7 +366,7 @@
 
   /* ---------- 路由 ---------- */
   function parseHash() {
-    var out = { q: '', p: '', read: '' };
+    var out = { q: '', p: '', read: '', src: '' };
     location.hash.replace(/^#/, '').split('&').forEach(function (kv) {
       if (!kv) return;
       var i = kv.indexOf('=');
@@ -364,6 +378,7 @@
   }
   function commit() {
     var parts = [];
+    if (state.src && state.src !== defaultSrc) parts.push('src=' + encodeURIComponent(state.src));
     if (state.q) parts.push('q=' + encodeURIComponent(state.q));
     if (state.p) parts.push('p=' + encodeURIComponent(state.p));
     if (state.read) parts.push('read=' + encodeURIComponent(state.read));
@@ -371,14 +386,23 @@
     if (h === '#' || h === location.hash) { apply(); return; }
     location.hash = parts.length ? parts.join('&') : '';
   }
+  var defaultSrc = '';
   function apply() {
-    state = { q: '', p: '', read: '', sel: 0 };
+    state = { q: '', p: '', read: '', src: '', sel: 0 };
     var h = parseHash();
-    state.q = h.q; state.p = h.p; state.read = h.read;
+    state.q = h.q; state.p = h.p; state.read = h.read; state.src = h.src;
     if (!document.activeElement || document.activeElement.id !== 'q') $('q').value = state.q;
     ensureSources(function () {
-      ensureSourceData(function () {
+      defaultSrc = (sources && sources.active) || '';
+      if (!state.src) state.src = defaultSrc;
+      ensureSourceData(function (err0) {
         renderTabs(); renderTree();
+        if (err0 === 'no-source') {
+          $('statusbar').textContent = '';
+          $('results-body').innerHTML = '';
+          $('tree-nav').innerHTML = '<p class="r-note">未注册源。运行：<br><code>pvc source add &lt;标签&gt; &lt;目录&gt;</code><br>然后 <code>pvc build</code>。</p>';
+          return;
+        }
         if (state.read) { openRead(state.read); renderResults(); return; }
         setReader(false);
         renderResults();
@@ -421,13 +445,10 @@
       }
       var tab = e.target.closest ? e.target.closest('.tab[data-key]') : null;
       if (tab) {
-        if (sources) sources.active = tab.getAttribute('data-key');
-        curKey = null;
-        ensureSourceData(function () {
-          state.read = '';
-          setReader(false);
-          renderResults();
-        });
+        state.src = tab.getAttribute('data-key'); // 写 hash = 深链可分享（§2.4）
+        state.read = '';
+        setReader(false);
+        commit();
         return;
       }
       var pf = e.target.closest ? e.target.closest('[data-prefix]') : null;

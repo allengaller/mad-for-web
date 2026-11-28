@@ -67,10 +67,7 @@ func run(cmd string, args []string) error {
 		_ = cfg
 		return fmt.Errorf("%s：%s", cmd, planHint)
 	case "source":
-		if _, err := loadConfig(); err != nil {
-			return err
-		}
-		return fmt.Errorf("source：%s", planHint)
+		return runSource(args)
 	case "genfixture":
 		return runGenFixture(args)
 	default:
@@ -305,6 +302,62 @@ func runServe(args []string, autoOpen bool) error {
 		opt.TempRoot = config.ExpandTilde(positional[0]) // 零构建直读任意目录
 	}
 	return server.Serve(cfg, opt)
+}
+
+func runSource(args []string) error {
+	if len(args) == 0 || args[0] != "add" {
+		return fmt.Errorf("用法: pvc source add <标签> <目录> [--name 显示名] [--active]")
+	}
+	fs := flag.NewFlagSet("source add", flag.ExitOnError)
+	name := fs.String("name", "", "显示名（默认=标签）")
+	active := fs.Bool("active", false, "注册后切换为当前源")
+	// 位置参数任意位置：同 serve 的手工分离（flag 包遇位置参数即停）
+	argList := args[1:] // 跳过 "add"
+	takesValue := map[string]bool{"name": true}
+	var positional, flagArgs []string
+	for i := 0; i < len(argList); i++ {
+		a := argList[i]
+		if !strings.HasPrefix(a, "-") {
+			positional = append(positional, a)
+			continue
+		}
+		flagArgs = append(flagArgs, argList[i])
+		nm := strings.TrimLeft(argList[i], "-")
+		if !strings.Contains(nm, "=") && takesValue[nm] && i+1 < len(args) {
+			i++
+			flagArgs = append(flagArgs, argList[i])
+		}
+	}
+	if err := fs.Parse(flagArgs); err != nil {
+		return err
+	}
+	rest := positional
+	if len(rest) < 2 {
+		return errors.New("需要 <标签> <目录>")
+	}
+	src := config.Source{
+		Key:  rest[0],
+		Name: *name,
+		Root: config.ExpandTilde(rest[1]),
+	}
+	if src.Name == "" {
+		src.Name = src.Key
+	}
+	if info, err := os.Stat(src.Root); err != nil || !info.IsDir() {
+		return fmt.Errorf("源目录不存在或不是目录：%s", src.Root)
+	}
+	path, _ := config.Resolve()
+	cfg, err := config.UpsertSource(path, src, *active)
+	if err != nil {
+		return err
+	}
+	target := path
+	if target == "" {
+		target = "(内置默认已存在，写至生效文件)"
+	}
+	fmt.Printf("✓ 已注册源 [%s] %s → %s（%d 个源 · active=%s）\n  下一步: pvc build\n",
+		src.Key, src.Root, target, len(cfg.Sources), cfg.Active)
+	return nil
 }
 
 func runGenFixture(args []string) error {
