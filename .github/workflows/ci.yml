@@ -1,0 +1,63 @@
+name: CI
+
+# P4/P5：工具回归 + 检索契约（golden/对拍/预算）+ lint。
+# 教训前置（ai-guru ci.yml 事故）：依赖安装必须先于测试执行。
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  go-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        go: ['1.25', '1.27']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # 检索契约（golden 比对 + Go↔JS node:test 逐位对拍 + 冒烟预算）——
+      # CI 环境放宽预算（runner 抖动），本地保持严线（测试内建 CI 判定）。
+      - name: Go 测试（含 golden/对拍/预算）
+        working-directory: ${{ github.workspace }}
+        env:
+          CI: 'true'
+        run: go test -race ./...
+
+      - name: gofmt
+        run: |
+          UNFMT=$(gofmt -l .)
+          if [ -n "$UNFMT" ]; then echo "未格式化: $UNFMT"; exit 1; fi
+
+      - name: go vet
+        run: go vet ./...
+
+  frontend-reader:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # reader 语法冒烟：node --check（无构建链是设计红线，仅做语法与结构校验）
+      - name: JS 语法检查
+        run: node --check app.js
+
+      - name: vendor 完整性
+        run: |
+          test -f vendor/markdown-it.min.js
+          test -f vendor/sha256.txt
+          echo "sha256:"; shasum -a 256 vendor/markdown-it.min.js
