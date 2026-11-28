@@ -232,6 +232,8 @@ window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载（仅 md 
 
 ## 6. 里程碑（v0.3 升级）
 
+> 执行排布（P1–P8 阶段拆解、验收门禁、风险预案）见 [PLAN.md](PLAN.md)。
+
 | 阶段 | 内容 | 验收 |
 |---|---|---|
 | **M0（已完成）** | repo + 设计定稿（v0.1→v0.4：Go 单实现 + Personal Vibe Cognition 三源定位） | 本文档 |
