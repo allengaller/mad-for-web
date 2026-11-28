@@ -14,7 +14,7 @@ import (
 )
 
 type goldenFile struct {
-	Corpus  struct {
+	Corpus struct {
 		Files int `json:"files"`
 		Seed  int `json:"seed"`
 	} `json:"corpus"`
@@ -22,9 +22,9 @@ type goldenFile struct {
 }
 
 type goldenQuery struct {
-	Q    string   `json:"q"`
-	Top  []string `json:"top"`
-	Empty bool    `json:"empty"`
+	Q     string   `json:"q"`
+	Top   []string `json:"top"`
+	Empty bool     `json:"empty"`
 }
 
 // buildContractCorpus builds the deterministic fixture corpus once for the
