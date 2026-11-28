@@ -51,6 +51,8 @@
         模式③serve（内嵌 reader 零构建直读）
 ```
 
+> 图示版（mermaid 全景 + 分层要点）见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+
 ### 2.1 索引器 `pvc`（Go 单实现，v0.3 定稿）
 
 Go 静态二进制，**零运行时依赖**（用户不需要 Python、不需要 Node）：

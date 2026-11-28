@@ -1,0 +1,114 @@
+// Command pvc is the Personal Vibe Cognition core binary.
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+
+	"github.com/allengaller/pvc-core/internal/config"
+	"github.com/allengaller/pvc-core/internal/fixture"
+)
+
+const planHint = "该子命令在后续阶段落地（docs/PLAN.md）"
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+		os.Exit(2)
+	}
+	if err := run(os.Args[1], os.Args[2:]); err != nil {
+		fmt.Fprintln(os.Stderr, "pvc:", err)
+		os.Exit(1)
+	}
+}
+
+func usage() {
+	fmt.Fprint(os.Stderr, `pvc — Personal Vibe Cognition core
+
+用法: pvc <command> [flags]
+
+  config       解析并打印生效配置（查找顺序见 DESIGN §2.4）
+  build        扫描源根 → pvc-data/（P2 落地）
+  serve        内嵌 reader 零构建直读（P6 落地）
+  open         build + serve + 开浏览器（P6 落地）
+  bench        构建/检索延迟基准（P4 落地）
+  source add   注册源到生效配置（P7 落地）
+  watch        增量重建（M3 落地）
+  genfixture   生成确定性测试语料（测试/CI 冒烟用）
+`)
+}
+
+func run(cmd string, args []string) error {
+	switch cmd {
+	case "config":
+		return runConfig()
+	case "build", "serve", "open", "bench", "watch":
+		cfg, err := loadConfig()
+		if err != nil {
+			return err
+		}
+		_ = cfg
+		return fmt.Errorf("%s：%s", cmd, planHint)
+	case "source":
+		if _, err := loadConfig(); err != nil {
+			return err
+		}
+		return fmt.Errorf("source：%s", planHint)
+	case "genfixture":
+		return runGenFixture(args)
+	default:
+		usage()
+		return fmt.Errorf("未知命令 %q", cmd)
+	}
+}
+
+func loadConfig() (config.Config, error) {
+	path, err := config.Resolve()
+	if err != nil {
+		return config.Config{}, err
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		return cfg, err
+	}
+	if len(cfg.Sources) == 0 {
+		return cfg, errors.New("未注册任何源：创建 pvc.json 或执行 pvc source add <标签> <目录>")
+	}
+	return cfg, nil
+}
+
+func runConfig() error {
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	out, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	fmt.Println(string(out))
+	return nil
+}
+
+func runGenFixture(args []string) error {
+	fs := flag.NewFlagSet("genfixture", flag.ExitOnError)
+	out := fs.String("out", "", "输出目录（必填）")
+	files := fs.Int("files", 3500, "md 文件数")
+	html := fs.Int("html", 12, "原生 html 页数")
+	dirty := fs.Bool("dirty", true, "包含脏样本（NUL/畸形FM/BOM）")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *out == "" {
+		return errors.New("需要 -out 目录")
+	}
+	res, err := fixture.Generate(*out, fixture.Options{Files: *files, HTML: *html, Dirty: *dirty})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("✓ %d 文件 / %.1f MB → %s\n", res.Files, float64(res.Bytes)/1e6, *out)
+	return nil
+}
