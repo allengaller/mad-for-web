@@ -5,10 +5,10 @@
 
 **形态**：`pvc` 单一 Go 二进制（索引器 + 内嵌 vanilla JS 阅读器），零运行时依赖。源注册表（`~/.pvc/config.json`）把三个标签映射到任意本地 wiki repo——语义由你定义，框架不绑定。
 
-**默认接线（示例，可配置）**：
+**默认接线（2026-11-29 拍板，可配置）**：
+- **产** → ai-guru-database/console（五层产业链拆解）
 - **学** → [ai-guru-database/wiki](https://github.com/ai-guru-global/ai-guru-database)（3,400+ 页知识库）
-- **研** → ai-guru-database/console（五层产业链拆解）
-- **产** → 留待你的产业 wiki repo
+- **研** → ai-guru-database/wiki/20_论文精读（论文精读章，子目录即源）
 
 **状态**：🚧 设计定稿 v0.4（M0）——架构、多源模型、数据协议、性能预算见 [docs/DESIGN.md](docs/DESIGN.md)。M1（Go 索引器 + reader）进行前。
 

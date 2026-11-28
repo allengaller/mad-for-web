@@ -105,7 +105,7 @@ vanilla JS 单页（对齐 portal 生产版架构，无框架无构建链；**Go
 - **file:// 双击可用保持不变**：sources.js 与各源 index.js 同为 script 注入；未注册的标签显示空态 + `pvc source add` 引导。
 - **框架不绑定语义**：标签文案、数量、含义全由配置决定（两个源或第四个源同样成立）——「产学研」是默认约定，不是硬编码。
 - **路由**：`#src=学&read=...`——跨源深链可分享可后退；切换源保持检索词不变（跨源对比同一主题是高频动作）。
-- **示例接线（待用户确认，§7）**：学 → `ai-guru-database/wiki/`；研 → `ai-guru-database/console/`；产 → 留待新 repo。
+- **接线定稿（2026-11-29 用户拍板）**：产 → `ai-guru-database/console/`（五层产业链拆解）；学 → `ai-guru-database/wiki/`（3,400 页知识库）；研 → `ai-guru-database/wiki/20_论文精读/`（论文精读章）。「研」是 wiki 的**子目录**——验证「源根 = 任意 md 目录树」；三源同落一个 repo 也完全成立。20_论文精读恰是全库 mermaid 最重的章（243 图），顺带成为渐进增强的最佳试金石。
 
 ---
 
@@ -141,7 +141,7 @@ window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
 ## 5. 与 ai-guru 的关系
 
 - **单向抽取**：pvc-core 从 portal 抽取架构模式（script 注入 / shardSplit / 打分镜像 / golden 回归），不回灌、不共享代码——portal 继续服务 ai-guru 生产。
-- **两个验收试点**：`ai-guru-database/wiki/`（G1 主场景）与 `ai-guru-database/console/`（G4 结构化目录：五层 md 树 + 顶层专题 md 直读；`data/*.json` 的 dataset 面留 v2）——v0.4 后二者分别对应「学」「研」两个源（§2.4）。
+- **三个验收试点**（v0.4 接线定稿）：`ai-guru-database/wiki/`（学，G1 主场景）、`ai-guru-database/console/`（产，G4 结构化目录：五层 md 树 + 顶层专题 md 直读；`data/*.json` 的 dataset 面留 v2）、`ai-guru-database/wiki/20_论文精读/`（研，子目录源 + mermaid 最重章）。
 - **不合并仓库**（培训业务方向的既定原则：体系仓库独立）。
 
 ---
@@ -160,7 +160,7 @@ window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
 1. **仓库可见性**：本次按 public 创建（框架定位利于开源）；要改 private 一条命令 `gh repo edit allengaller/pvc-core --visibility private`。
 2. **阅读主题**：默认跟系统（深浅自适应）还是固定暗色（ai-guru 门户是暗色企业风）。
 3. **分发通道**：GitHub Releases 预编译二进制为主、`go install` 为辅——是否再加 Homebrew tap（命令名定 `pvc`，与 Kubernetes PVC 缩写撞名风险接受）。
-4. **产学研三源接线**（v0.4 新增）：学 = `ai-guru-database/wiki`、研 = `ai-guru-database/console` 是否成立；**产 = 哪个 repo**（待建或待指）。
+4. **产学研三源接线**：**已拍板（2026-11-29）**——产 = `ai-guru-database/console`、学 = `ai-guru-database/wiki`、研 = `ai-guru-database/wiki/20_论文精读`（子目录源）。
 
 ---
 
