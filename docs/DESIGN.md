@@ -1,0 +1,127 @@
+# pvc-wiki 设计与选型 v0.1
+
+> 中文简称：pvc-wiki 设计文档
+
+> **一句话理解**: 一个零依赖、秒级索引、双击即用的本地 wiki 通用阅读器——指向任何仓库的 Markdown 目录就能检索和阅读。
+
+---
+
+## 1. 需求与目标
+
+从需求原文反推（2026-11-28）：
+
+- **G1 极速打开**：指向本地 repo 的 wiki 目录（原型场景 `ai-guru-database/wiki/`，3,400+ 文件 / ~20MB），从敲命令到可读 **≤ 5 秒**。
+- **G2 双击即用**：索引产物 + 阅读器在 `file://` 下完整可用（ai-guru 项目一贯惯例：portal/console 均为 file:// 双击架构，绕开 fetch/CORS）。
+- **G3 通用**：不绑定 ai-guru 特有约定——`name_zh`/`tier`/`category` 等 frontmatter 是**可选增强**而非必需，任何 Markdown 目录树都能开。
+- **G4 结构化目录**：也能承载 `ai-guru-database/console/` 这类「层级目录 + 顶层专题」的内容根（五层产业链 md + `_topics.md` + 大事记）。
+- **G5 阅读体验极速**：检索毫秒级出结果、翻页无感、万页级库不卡。
+
+### 非目标（明确不做）
+
+- 不做编辑器 / 写作流（Obsidian 已覆盖，pvc-wiki 定位纯阅读）。
+- 不做全文搜索引擎级召回（客户端 top-K 截断即可，v1 无分词无倒排）。
+- 不做托管部署（不发 Pages、不服务多用户；本地工具属性）。
+- 不替代 ai-guru 的 portal（portal 是 ai-guru 专属工作台，含四面联动；pvc-wiki 是通用框架）。
+
+---
+
+## 2. 总体架构：双引擎三模式
+
+```
+┌─────────────────────────┐      ┌──────────────────────────────┐
+│  索引器 pvc.py（Python 3 │      │  阅读器 reader/（vanilla JS） │
+│  stdlib 单文件，零依赖）  │ ──→  │  index.html + app.js + css   │
+│                          │      │  检索 / 树 / 阅读三视图       │
+│  build → pvc-data/*.js  │      │  hash 路由 · 键盘优先         │
+└─────────────────────────┘      └──────────────────────────────┘
+        模式①构建离线                    模式②file:// 双击
+        模式③serve（可选，零构建直读）
+```
+
+### 2.1 索引器 `pvc.py`
+
+单文件、仅 stdlib（`pathlib/re/json/argparse/http.server`）：
+
+| 命令 | 行为 | 预算 |
+|---|---|---|
+| `python3 pvc.py build <root>` | 扫描 `*.md` → 产 `pvc-data/`；打开 reader | 3,400 页 **< 3s** |
+| `python3 pvc.py serve <root> [--port 8765]` | 内存索引 + 零构建直读（fetch 模式） | 即起即用 |
+| `python3 pvc.py watch <root>` | 增量重建（mtime 对比），P2 | — |
+
+**极速的关键决策：不预转 HTML。** portal 的 `build_portal.py` 全量 md→HTML 转换是构建耗时大头；pvc-wiki 分片直接存**原始 md**，渲染移到客户端按页进行（单页 < 5ms），构建退化为「读文件 + 正则提 frontmatter + JSON dump」纯 IO 操作。
+
+frontmatter 识别（全部可选，缺了不报错）：`title`/`name_zh` → 标题；`summary` → 摘要；`updated`/`created` → 日期；`aliases` → 检索别名；`tier` → 主题色标记。无 frontmatter 的文件回退 H1 → 文件名。
+
+### 2.2 阅读器 `reader/`
+
+vanilla JS 单页（对齐 portal 生产版架构，无框架无构建链）：
+
+- **三视图**：检索（结果表）/ 树（目录章节）/ 阅读（页内渲染），hash 路由（`#q=` `#read=`）前进后退可用。
+- **键盘流**（阅读器的灵魂）：`/` 聚焦检索 → 输入即搜 → `↑↓` 预览选择 → `Enter` 进入阅读 → `Esc` 返回结果 → `[` `]` 上一篇/下一篇（按树序）。
+- **数据接线**：复用 portal 已验证的 `<script>` 注入模式（`window.__PVC_*` 全局），`file://` 零 CORS 依赖。
+- **客户端 markdown 渲染**：自研 ~200 行 mini renderer——标题/列表/表格/代码块/行内码/引用/图片/普通链接/**wikilink**（`[[路径|别名]]`，命中索引→页内阅读，未命中→GitHub blob 回退）。不引 marked/micromark：体积与可控性考虑，且 ai-guru 语料特性（中文、表格重、wikilink）自研反而更贴。
+- **渐进增强（可失败）**：代码高亮走 CDN `highlight.js` 按需加载，离线静默降级为纯文本——portal mermaid 的成熟降级模式。
+- **超大页**：> 150KB 的 md 按二级标题分段懒渲染（ai-guru 有 1MB+ 的面试题库页）。
+
+### 2.3 三模式
+
+| 模式 | 场景 | 依赖 |
+|---|---|---|
+| ① build + file:// 双击 | 主路径，离线可用 | Python（一次构建） |
+| ② build + 本地静态 serve | 想要 URL/刷新体验 | 同上 + http.server |
+| ③ serve 直读 | 临时看一个库，不想落产物 | 无（零构建） |
+
+---
+
+## 3. 数据协议（v1 定稿）
+
+```
+window.__PVC_INDEX__  = {asOf, count, records: [{t, p, s, d, x}]}
+  t 标题 · p 相对路径 · s 分区（顶层目录名）· d 日期 · x 摘要(≤300 字)
+window.__PVC_TREE__   = {chapters: [{n, c, p}]}          // 目录树 + 计数
+window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
+  __PVC_SHARDS__["<顶层目录>"] = { "<相对路径>": "<原始 md>" }
+```
+
+- **分片规则**：顶层目录一个 shard；序列化体积 > 4MB 的章按二级目录再分，切分章名单写进 index 头 `shardSplit`——portal C3 的成熟方案直接复用（ai-guru 实测最坏分片 7.95MB→2.5MB）。
+- **打分**（与 reader JS 镜像同一规则）：空格分词 AND 语义；标题精确 8 / 包含 3 / 路径 2 / 摘要 1；top-K=20（portal 是 top5，通用阅读场景放宽）。
+- **体积预算**：index ≤ 3MB/万页（portal 实测 4,022 页 1.27MB 同口径）。
+
+---
+
+## 4. 选型对比
+
+| 方案 | 构建 | file:// | 3,400 页索引 | 依赖 | 判定 |
+|---|---|---|---|---|---|
+| **A. vanilla JS reader + Python stdlib 索引器（选定）** | 秒级×1 | ✅ 双击 | <3s | **0** | 复用 portal 验证过的架构，风险最低 |
+| B. MkDocs / VitePress / Docusaurus | 分钟级 | 需 server | 慢 | 重 | 违背 G1/G3；mkdocs 全量构建 ai-guru 需分钟级 |
+| C. React/Vue SPA | 构建链 | 需产物 | — | node 全家桶 | 过度设计；阅读器 UI 复杂度配不上框架收益 |
+| D. File System Access API 目录即选即读 | **0** | 安全上下文行为各浏览器不一 | 前端全量扫描慢 | 0 | P3 彩蛋：作为「无 Python 环境」的兜底入口 |
+| E. Go/Rust 单二进制索引器 | 编译+分发 | server 可 | ~0.1s | 二进制 | P2 观察：若 Python 索引不达标（>5s）再上 |
+
+**为何不是「直接用 portal」**：portal 与 ai-guru 的 frontmatter 约定、四面数据、mkdocs 口径强耦合；pvc-wiki 把「秒级索引 + file:// 阅读」这个被验证的内核抽出来做成通用框架，反过来也能服务其他仓库（如 ai-guru-console 的研究稿、其他项目文档）。
+
+---
+
+## 5. 与 ai-guru 的关系
+
+- **单向抽取**：pvc-wiki 从 portal 抽取架构模式（script 注入 / shardSplit / 打分镜像 / golden 回归），不回灌、不共享代码——portal 继续服务 ai-guru 生产。
+- **两个验收试点**：`ai-guru-database/wiki/`（G1 主场景）与 `ai-guru-database/console/`（G4 结构化目录：五层 md 树 + 顶层专题 md 直读；`data/*.json` 的 dataset 面留 v2）。
+- **不合并仓库**（培训业务方向的既定原则：体系仓库独立）。
+
+---
+
+## 6. 里程碑
+
+| 阶段 | 内容 | 验收 |
+|---|---|---|
+| **M0（本次）** | repo + 本设计定稿 | 本文档 |
+| **M1** | `pvc.py build` + reader 三视图 + 键盘流 | ai-guru wiki 实测：索引 <3s / file:// 双击全流程 / golden 20 条检索回归 |
+| **M2** | console 内容根实测 + serve 模式 + 超大页懒渲染 | console 五层树还原正确 / serve 零构建可用 |
+| **M3** | watch 增量 / FSA 彩蛋 / Go 索引器评估（按需） | 触发条件驱动 |
+
+## 7. 待拍板（留用户决策）
+
+1. **仓库可见性**：本次按 public 创建（框架定位利于开源）；要改 private 一条命令 `gh repo edit allengaller/pvc-wiki --visibility private`。
+2. **阅读主题**：默认跟系统（深浅自适应）还是固定暗色（ai-guru 门户是暗色企业风）。
+3. **`pvc` 命令名**：脚本名用 `pvc.py` 还是 `pvcwiki.py`（避免与 Kubernetes 的 PVC 缩写混淆）。
