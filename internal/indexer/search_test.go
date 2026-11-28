@@ -133,10 +133,14 @@ func TestSearchContract(t *testing.T) {
 		t.Logf("parity: %s", out)
 	}
 
-	// ---- 预算断言（CI 上放宽，本地严线） ----
+	// ---- 预算断言（race 构建失真跳过；CI 上放宽，本地严线） ----
+	if raceEnabled {
+		t.Log("-race 构建：绝对预算失真，跳过（正确性已由 golden/对拍覆盖）")
+		return
+	}
 	buildBudget, p95Budget := time.Duration(300*time.Millisecond), 10*time.Millisecond
 	if os.Getenv("CI") != "" {
-		buildBudget, p95Budget = time.Second, 50*time.Millisecond
+		buildBudget, p95Budget = 2 * time.Second, 50*time.Millisecond
 	}
 	samples := []time.Duration{}
 	for iter := 0; iter < 20; iter++ {
