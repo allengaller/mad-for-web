@@ -1,44 +1,51 @@
-# pvc-wiki 设计与选型 v0.3
+# pvc-core 设计与选型 v0.4
 
+> v0.4（2026-11-29）：**定位定稿 pvc = Personal Vibe Cognition**——产品形态升级为「产学研三源认知工作台」（§1/§2.1/新增 §2.4）；仓库更名 pvc-wiki → pvc-core。
 > v0.3（2026-11-28）：**索引器定稿 Go 单实现**（§2.1/§4/§8/§9 重写）——v0.2 的「双实现契约」被取代：协议 + golden fixture 即契约，Python 退出用户路径。
 > v0.2（2026-11-28）：新增 §8 性能工程、§9 工程成熟度。
 
-> 中文简称：pvc-wiki 设计文档
+> 中文简称：pvc-core 设计文档
 
-> **一句话理解**: 一个零依赖、秒级索引、双击即用的本地 wiki 通用阅读器——指向任何仓库的 Markdown 目录就能检索和阅读。
+> **一句话理解**: Personal Vibe Cognition 的核心壳——左侧「产 / 学 / 研」三个标签各挂一个 wiki repo，秒级索引、双击即用、检索毫秒级。
 
 ---
 
 ## 1. 需求与目标
 
-从需求原文反推（2026-11-28）：
+**定位（v0.4 定稿）：pvc = Personal Vibe Cognition**——通过 agent vibe 认知，学习知识，研究行业。pvc-core 是这一定位的**核心壳（core shell）**：左侧顶部「产 / 学 / 研」三个标签，点击切换到不同的 wiki repo（多源模型，§2.4）。通用阅读框架是内核，三源认知工作台是产品形态——内核服务于形态，两者共用同一套协议。
+
+需求原文反推（2026-11-28）：
 
 - **G1 极速打开**：指向本地 repo 的 wiki 目录（原型场景 `ai-guru-database/wiki/`，3,400+ 文件 / ~20MB），从敲命令到可读 **≤ 5 秒**。
 - **G2 双击即用**：索引产物 + 阅读器在 `file://` 下完整可用（ai-guru 项目一贯惯例：portal/console 均为 file:// 双击架构，绕开 fetch/CORS）。
 - **G3 通用**：不绑定 ai-guru 特有约定——`name_zh`/`tier`/`category` 等 frontmatter 是**可选增强**而非必需，任何 Markdown 目录树都能开。
 - **G4 结构化目录**：也能承载 `ai-guru-database/console/` 这类「层级目录 + 顶层专题」的内容根（五层产业链 md + `_topics.md` + 大事记）。
 - **G5 阅读体验极速**：检索毫秒级出结果、翻页无感、万页级库不卡。
+- **G6 产学研三源**（v0.4）：左侧顶部三标签 = 三个可配置的 wiki repo 源，点击即切换；标签文案与语义由用户配置决定（产=产业/生产、学=学习知识、研=研究行业只是默认示例），框架不绑定含义。
 
 ### 非目标（明确不做）
 
-- 不做编辑器 / 写作流（Obsidian 已覆盖，pvc-wiki 定位纯阅读）。
+- 不做编辑器 / 写作流（Obsidian 已覆盖，pvc-core 定位纯阅读）。
 - 不做全文搜索引擎级召回（客户端 top-K 截断即可，v1 无分词无倒排）。
 - 不做托管部署（不发 Pages、不服务多用户；本地工具属性）。
-- 不替代 ai-guru 的 portal（portal 是 ai-guru 专属工作台，含四面联动；pvc-wiki 是通用框架）。
+- 不做源内写入/同步——pvc-core 只读各 wiki repo（写入归各 repo 自己的工具链）。
+- 不替代 ai-guru 的 portal（portal 是 ai-guru 专属工作台，含四面联动；pvc-core 是通用框架 + 三源壳）。
 
 ---
 
-## 2. 总体架构：双引擎三模式
+## 2. 总体架构：单二进制 + 多源三模式
 
 ```
-┌─────────────────────────┐      ┌──────────────────────────────┐
-│  索引器 pvc.py（Python 3 │      │  阅读器 reader/（vanilla JS） │
-│  stdlib 单文件，零依赖）  │ ──→  │  index.html + app.js + css   │
-│                          │      │  检索 / 树 / 阅读三视图       │
-│  build → pvc-data/*.js  │      │  hash 路由 · 键盘优先         │
-└─────────────────────────┘      └──────────────────────────────┘
+~/.pvc/config.json（源注册表：产/学/研 → 各 wiki repo 路径）
+        │
+┌───────┴───────────────────┐      ┌──────────────────────────────┐
+│  索引器 pvc（Go 单二进制）  │      │  阅读器 reader/（vanilla JS， │
+│  goroutine 并行 · embed   │ ──→  │  embed 进二进制）             │
+│  build → pvc-data/<源>/   │      │  左侧顶部：产/学/研 三标签     │
+│  sources.js + shards      │      │  检索 / 树 / 阅读三视图       │
+└───────────────────────────┘      └──────────────────────────────┘
         模式①构建离线                    模式②file:// 双击
-        模式③serve（可选，零构建直读）
+        模式③serve（内嵌 reader 零构建直读）
 ```
 
 ### 2.1 索引器 `pvc`（Go 单实现，v0.3 定稿）
@@ -51,6 +58,8 @@ Go 静态二进制，**零运行时依赖**（用户不需要 Python、不需要
 | `pvc serve <root> [--port]` | `embed` 内嵌 reader，内存索引直读 | 即起即用 |
 | `pvc open <root>` | build + 起临时 serve + 开浏览器 | 一条命令到可读 |
 | `pvc bench <root>` | 构建/检索 p50/p95/p99 | 进 golden 断言 |
+| `pvc source add <标签> <path>` | 注册源（写 `~/.pvc/config.json`，标签即产学研名） | M2 |
+| `pvc build`（无参数） | 对源注册表全量构建 + 刷 sources.js 清单 | M2 |
 | `pvc watch <root>` | fsnotify 增量重建 | M3 |
 
 Go 的三个决定性优势：**goroutine 并行**遍历解析（20MB IO 并发吃满）；**`embed` 把 reader 打进二进制**——单二进制即完整产品；`GOOS/GOARCH` + goreleaser 一条命令三平台发布。
@@ -80,6 +89,24 @@ vanilla JS 单页（对齐 portal 生产版架构，无框架无构建链；**Go
 | ② build + 本地静态 serve | 想要 URL/刷新体验 | 同上 |
 | ③ serve 直读 | 临时看一个库，不想落产物；reader 内嵌二进制 | `pvc`（零构建） |
 
+### 2.4 多源模型（v0.4：产学研三标签）
+
+```
+~/.pvc/config.json                # 源注册表 = 单一事实源
+  { "sources": [
+      { "key": "产", "name": "产业",   "root": "/path/to/industry-wiki"  },
+      { "key": "学", "name": "学习",   "root": "/path/to/ai-guru-database/wiki" },
+      { "key": "研", "name": "研究",   "root": "/path/to/ai-guru-database/console" } ],
+    "active": "学" }
+```
+
+- **reader 左侧顶部三标签**：渲染自源注册表；点击 = 切换 active 源 → 懒加载该源的 `index.js / tree.js / shards`（单源协议 §3 原封不动，多源只是并排多份数据）。
+- **数据落盘**：`pvc build`（无参）对注册表全量构建 → `pvc-data/<源key>/index.js|tree.js|pages/`，外加顶层 `pvc-data/sources.js`（清单：key/名称/页数/asOf/contentHash）。
+- **file:// 双击可用保持不变**：sources.js 与各源 index.js 同为 script 注入；未注册的标签显示空态 + `pvc source add` 引导。
+- **框架不绑定语义**：标签文案、数量、含义全由配置决定（两个源或第四个源同样成立）——「产学研」是默认约定，不是硬编码。
+- **路由**：`#src=学&read=...`——跨源深链可分享可后退；切换源保持检索词不变（跨源对比同一主题是高频动作）。
+- **示例接线（待用户确认，§7）**：学 → `ai-guru-database/wiki/`；研 → `ai-guru-database/console/`；产 → 留待新 repo。
+
 ---
 
 ## 3. 数据协议（v1 定稿）
@@ -107,14 +134,14 @@ window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
 | C. React/Vue SPA | 构建链 | 需产物 | — | node 全家桶 | 过度设计；阅读器 UI 复杂度配不上框架收益 |
 | D. File System Access API 目录即选即读 | **0** | 安全上下文行为各浏览器不一 | 前端全量扫描慢 | 0 | P3 彩蛋：作为「手边无 pvc 二进制」的兜底入口 |
 
-**为何不是「直接用 portal」**：portal 与 ai-guru 的 frontmatter 约定、四面数据、mkdocs 口径强耦合；pvc-wiki 把「秒级索引 + file:// 阅读」这个被验证的内核抽出来做成通用框架，反过来也能服务其他仓库（如 ai-guru-console 的研究稿、其他项目文档）。
+**为何不是「直接用 portal」**：portal 与 ai-guru 的 frontmatter 约定、四面数据、mkdocs 口径强耦合；pvc-core 把「秒级索引 + file:// 阅读」这个被验证的内核抽出来做成通用框架，再以三源壳（§2.4）承载个人认知工作台，反过来也能服务其他仓库（如 ai-guru-console 的研究稿、其他项目文档）。
 
 ---
 
 ## 5. 与 ai-guru 的关系
 
-- **单向抽取**：pvc-wiki 从 portal 抽取架构模式（script 注入 / shardSplit / 打分镜像 / golden 回归），不回灌、不共享代码——portal 继续服务 ai-guru 生产。
-- **两个验收试点**：`ai-guru-database/wiki/`（G1 主场景）与 `ai-guru-database/console/`（G4 结构化目录：五层 md 树 + 顶层专题 md 直读；`data/*.json` 的 dataset 面留 v2）。
+- **单向抽取**：pvc-core 从 portal 抽取架构模式（script 注入 / shardSplit / 打分镜像 / golden 回归），不回灌、不共享代码——portal 继续服务 ai-guru 生产。
+- **两个验收试点**：`ai-guru-database/wiki/`（G1 主场景）与 `ai-guru-database/console/`（G4 结构化目录：五层 md 树 + 顶层专题 md 直读；`data/*.json` 的 dataset 面留 v2）——v0.4 后二者分别对应「学」「研」两个源（§2.4）。
 - **不合并仓库**（培训业务方向的既定原则：体系仓库独立）。
 
 ---
@@ -123,16 +150,17 @@ window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
 
 | 阶段 | 内容 | 验收 |
 |---|---|---|
-| **M0（已完成）** | repo + 设计定稿（v0.1→v0.3，索引器 Go 单实现定稿） | 本文档 |
+| **M0（已完成）** | repo + 设计定稿（v0.1→v0.4：Go 单实现 + Personal Vibe Cognition 三源定位） | 本文档 |
 | **M1** | Go 索引器 `pvc build/bench`（NUL 守卫/确定性构建/增量缓存/倒排一级检索）+ reader 三视图键盘流 + **测试三件**（go test / golden 20 条 / Go↔JS 对拍） | ai-guru wiki 实测：全量 <300ms / 增量 <30ms / file:// 双击全流程 / 检索 p95 <10ms / 对拍逐位相等 |
-| **M2** | `pvc serve/open`（embed reader）+ goreleaser 三平台发布 + console 实测 + IndexedDB 缓存 + 超大页懒渲染 + 自托管狗粮（本仓 docs/ Pages demo） | console 五层树还原正确 / 二次访问 0 IO / `go install` 可装可用 / CI 全绿 |
+| **M2** | 源注册表 + 产学研三标签切换（§2.4）+ `pvc serve/open`（embed reader）+ goreleaser 三平台发布 + console 实测 + IndexedDB 缓存 + 超大页懒渲染 + 自托管狗粮 | 三源切换全流程（含跨源深链）/ console 五层树还原正确 / 二次访问 0 IO / `go install` 可装可用 / CI 全绿 |
 | **M3** | `pvc watch`（fsnotify）/ Web Worker 倒排（触发：50k 页）/ FSA 彩蛋 | 触发条件驱动 |
 
 ## 7. 待拍板（留用户决策）
 
-1. **仓库可见性**：本次按 public 创建（框架定位利于开源）；要改 private 一条命令 `gh repo edit allengaller/pvc-wiki --visibility private`。
+1. **仓库可见性**：本次按 public 创建（框架定位利于开源）；要改 private 一条命令 `gh repo edit allengaller/pvc-core --visibility private`。
 2. **阅读主题**：默认跟系统（深浅自适应）还是固定暗色（ai-guru 门户是暗色企业风）。
-3. **分发通道**：GitHub Releases 预编译二进制为主、`go install` 为辅——是否再加 Homebrew tap（命令名定 `pvc`，已无 `.py` 后缀歧义，与 Kubernetes PVC 缩写撞名风险接受）。
+3. **分发通道**：GitHub Releases 预编译二进制为主、`go install` 为辅——是否再加 Homebrew tap（命令名定 `pvc`，与 Kubernetes PVC 缩写撞名风险接受）。
+4. **产学研三源接线**（v0.4 新增）：学 = `ai-guru-database/wiki`、研 = `ai-guru-database/console` 是否成立；**产 = 哪个 repo**（待建或待指）。
 
 ---
 
@@ -191,7 +219,7 @@ window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
 - **GitHub Actions**：go test（`-race` / `-bench` 烟测）+ golangci-lint + 一致性对拍，go 1.22/1.23 × node 20 矩阵；构建冒烟用**确定性合成 fixture**（生成 3,500 文件，宽预算防 runner 抖动）。
 - **确定性构建**：目录遍历排序、产物无随机时间戳（`--no-asOf`）、稳定分片名 → 产物可 diff、可入 git（portal 的 asOf 抖动问题在这根治）。
 - **协议版本握手**：产物头 `__PVC_PROTOCOL__` + `contentHash`；reader 遇不认识版本 → 「数据由旧版索引器生成，请重跑 build」横幅，**拒绝静默错读**（portal 曾靠人肉记「改打分三处同步」）。
-- 发布：**goreleaser** 一条命令三平台二进制 + checksums + semver tag；`go install github.com/allengaller/pvc-wiki/cmd/pvc@latest` 与 GitHub Releases 双通道。
+- 发布：**goreleaser** 一条命令三平台二进制 + checksums + semver tag；`go install github.com/allengaller/pvc-core/cmd/pvc@latest` 与 GitHub Releases 双通道。
 
 ### 9.3 健壮性（源自真实事故）
 

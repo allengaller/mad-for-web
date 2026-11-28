@@ -1,15 +1,23 @@
-# pvc-wiki
+# pvc-core
 
-> 极速的本地 wiki 通用阅读框架：指向任何仓库的 Markdown 目录，秒级索引，双击即读。
+> **Personal Vibe Cognition** —— 通过 agent vibe 认知，学习知识，研究行业。
+> 极速的本地 wiki 多源阅读框架：左侧「产 / 学 / 研」三个标签各挂一个 wiki repo，点击即切换；秒级索引、检索毫秒级、双击即读。
 
-**定位**：零依赖（Python stdlib 索引器 + vanilla JS 阅读器）、`file://` 双击可用、不绑定任何项目的 frontmatter 约定。原型场景是 3,400+ 页的 [ai-guru-database/wiki/](https://github.com/ai-guru-global/ai-guru-database) 知识库。
+**形态**：`pvc` 单一 Go 二进制（索引器 + 内嵌 vanilla JS 阅读器），零运行时依赖。源注册表（`~/.pvc/config.json`）把三个标签映射到任意本地 wiki repo——语义由你定义，框架不绑定。
 
-**状态**：🚧 设计定稿（M0）——架构、选型、数据协议见 [docs/DESIGN.md](docs/DESIGN.md)。M1 实现进行前。
+**默认接线（示例，可配置）**：
+- **学** → [ai-guru-database/wiki](https://github.com/ai-guru-global/ai-guru-database)（3,400+ 页知识库）
+- **研** → ai-guru-database/console（五层产业链拆解）
+- **产** → 留待你的产业 wiki repo
+
+**状态**：🚧 设计定稿 v0.4（M0）——架构、多源模型、数据协议、性能预算见 [docs/DESIGN.md](docs/DESIGN.md)。M1（Go 索引器 + reader）进行前。
 
 ```bash
-# 目标体验（M1 后可用）
-python3 pvc.py build /path/to/your-repo/wiki   # <3s 索引 → 自动打开阅读器
-python3 pvc.py serve /path/to/your-repo/console # 零构建直读模式
+# 目标体验（M1/M2 后可用）
+pvc source add 学 /path/to/ai-guru-database/wiki   # 注册源
+pvc build                                          # 全量索引 <300ms
+pvc open                                           # 三源工作台 → 浏览器
+pvc serve /path/to/any-wiki                        # 零构建直读
 ```
 
 License: MIT
