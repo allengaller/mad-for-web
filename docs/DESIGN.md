@@ -1,5 +1,6 @@
-# pvc-core 设计与选型 v0.4.2
+# pvc-core 设计与选型 v0.4.3
 
+> v0.4.3（2026-11-29）：**双轨内容模型**——原生 HTML 升为一等公民（§2.6 新增），md 直嵌 HTML 块放行（html:true + allowScripts）；回答「高表现力 HTML 产物如何进框架」。
 > v0.4.2（2026-11-29）：**前台成熟度修订**——md 渲染器自研→vendored markdown-it（§2.2/§2.5），检索库 MiniSearch 记为逃生舱，整体替代品复盘留档。
 > v0.4（2026-11-29）：**定位定稿 pvc = Personal Vibe Cognition**——产品形态升级为「产学研三源认知工作台」（§1/§2.1/新增 §2.4）；仓库更名 pvc-wiki → pvc-core。
 > v0.3（2026-11-28）：**索引器定稿 Go 单实现**（§2.1/§4/§8/§9 重写）——v0.2 的「双实现契约」被取代：协议 + golden fixture 即契约，Python 退出用户路径。
@@ -120,6 +121,34 @@ vanilla JS 单页（对齐 portal 生产版架构，无框架无构建链；**Go
 - **配置文件规范**：①查找顺序 `./pvc.json`（repo 根/当前目录）→ `~/.pvc/config.json` → 内置默认（即随库的 pvc.json，接线已拍板）；②`root` 支持 `~` 展开（`os.UserHomeDir`）与绝对路径，指向**任意 md 目录树**（repo 根或子目录均可）；③支持 `//` 行注释（解析前剥离，零依赖实现）——配置是人手改的文件，可读性优先；④`excludeDirs` 全局可配、源级可覆盖；⑤`pvc source add` 写回当前生效的配置文件。
 - **检索范围**：v1 = 按 active 源检索（切源保持检索词）；全源聚合检索留待实际需要（P3，倒排结构天然支持多源 merge）。
 
+### 2.6 双轨内容模型（v0.4.3）：md 与原生 HTML 同源同索引
+
+**问题**：我们的很多产出本来就是**直接手写 HTML**（设计页、可视化、图书页、impeccable 产物）——表现力满格；md→HTML 管线若只认 md，这批内容会被排除在框架外。**解法不是加强 md，而是承认两种内容各有轨道**：
+
+| 轨道 | 内容 | 渲染方式 | 表现力上限 | 适用 |
+|---|---|---|---|---|
+| **A：md 页** | `*.md` | markdown-it 客户端渲染 + **raw HTML 块直嵌（html:true）** | 版式由阅读器定；嵌入 HTML 后可到「高」（`<style>`/`<svg>`/`<canvas>`+`<script>` 均可进 md 文件） | 知识页/笔记/题库 |
+| **B：原生 HTML 页** | `*.html` | **不渲染，原样服务**：reader 内 iframe 嵌入（隔离），一键全屏接管 | **满格**——自带主题/CSS/JS/交互，与浏览器里打开无异 | 设计页/可视化/幻灯/报告 |
+
+**canvas 的正确定位**：canvas = HTML + JS，两轨都装得下（A 轨写进 md 的 HTML 块，B 轨本来就是原生页）。但**多数表现力场景优先级应为 SVG > ECharts/D3(CDN 渐进增强) > canvas**——SVG 声明式、无脚本、文本可检索、离线降级最好；canvas 只在动画/像素级交互场景才必要。
+
+**索引与协议**：B 轨同样入索引（`<title>`/`<h1>`/meta description 提取），index 记录加可选 `k` 字段（`"md"` | `"page"`）；**html 页不进 shard**（原样服务，不走渲染器）——检索/树/阅读 chrome 与 md 完全同一套，**你的高表现力产物从此和知识页共享一个搜索框一棵树**。
+
+**reader 行为**：点开 B 轨条目 → 阅读视图内嵌 `<iframe>`（相对路径 src；沙箱属性默认不启用——本地可信内容），工具行给「全屏接管」「新窗打开」；iframe 内部导航被容器自然隔离，后退键仍归阅读器 hash 路由。
+
+**file:// 兜底**：Chrome/Edge 对 file→file iframe 放行；若浏览器拒绝（少数配置），自动降级「新窗打开」并在 UI 显式标注——两轨都不会静默失败。
+
+**安全姿态**：本地个人工具、内容自产 → A 轨 `html:true` + `allowScripts:true` 默认放行；`--safe` / 配置一键收紧为消毒模式（剥 `on*`/`javascript:`，portal 同款 sanitize）。对外分享产物时才需要 safe。
+
+**配置**（pvc.json 新增）：
+
+```jsonc
+"content": { "html": "iframe", "allowScripts": true }   // html 轨：iframe | page | off
+```
+
+- `iframe`（默认）：阅读视图内嵌；`page`：点击直接全屏接管；`off`：不索引 html（回到纯 md 库）。
+- 典型用法：把高表现力产物放进任意源根（如 ai-guru 的 `wiki/94_可视化/` 章，或任一 wiki 目录）→ `pvc build` → 与 md 同树同搜索。
+
 ### 2.5 前台选型（v0.4 定稿）：vanilla JS，为什么
 
 **结论**：前台 = vanilla JS（ES2020，无框架、无构建链）+ **vendored markdown-it 渲染（v0.4.2 修订）** + 手写设计令牌 CSS。Go 后台管「真相」（索引/协议/服务），前台管「体验」（检索打分镜像 + 渲染），中间用协议 + golden 对拍锁死一致性。
@@ -156,10 +185,11 @@ vanilla JS 单页（对齐 portal 生产版架构，无框架无构建链；**Go
 ## 3. 数据协议（v1 定稿）
 
 ```
-window.__PVC_INDEX__  = {asOf, count, records: [{t, p, s, d, x}]}
+window.__PVC_INDEX__  = {asOf, count, records: [{t, p, s, d, x, k?}]}
   t 标题 · p 相对路径 · s 分区（顶层目录名）· d 日期 · x 摘要(≤300 字)
+  k 内容轨（可选，缺省 "md"）："md"=shard 渲染 · "page"=原生 HTML 原样服务（§2.6 B 轨）
 window.__PVC_TREE__   = {chapters: [{n, c, p}]}          // 目录树 + 计数
-window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
+window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载（仅 md 轨）
   __PVC_SHARDS__["<顶层目录>"] = { "<相对路径>": "<原始 md>" }
 ```
 
@@ -196,7 +226,7 @@ window.__PVC_SHARDS__ = window.__PVC_SHARDS__ || {};      // 懒加载
 |---|---|---|
 | **M0（已完成）** | repo + 设计定稿（v0.1→v0.4：Go 单实现 + Personal Vibe Cognition 三源定位） | 本文档 |
 | **M1** | Go 索引器 `pvc build/bench`（NUL 守卫/确定性构建/增量缓存/倒排一级检索）+ reader 三视图键盘流 + **测试三件**（go test / golden 20 条 / Go↔JS 对拍） | ai-guru wiki 实测：全量 <300ms / 增量 <30ms / file:// 双击全流程 / 检索 p95 <10ms / 对拍逐位相等 |
-| **M2** | 源注册表 + 产学研三标签切换（§2.4）+ `pvc serve/open`（embed reader）+ goreleaser 三平台发布 + console 实测 + IndexedDB 缓存 + 超大页懒渲染 + 自托管狗粮 | 三源切换全流程（含跨源深链）/ console 五层树还原正确 / 二次访问 0 IO / `go install` 可装可用 / CI 全绿 |
+| **M2** | 源注册表 + 产学研三标签切换（§2.4）+ **双轨内容模型**（html 源扫描/iframe 嵌入/全屏接管，§2.6）+ `pvc serve/open`（embed reader）+ goreleaser 三平台发布 + console 实测 + IndexedDB 缓存 + 超大页懒渲染 + 自托管狗粮 | 三源切换全流程（含跨源深链）/ console 五层树还原正确 / html 产物进树进搜索（iframe+接管双路径）/ 二次访问 0 IO / `go install` 可装可用 / CI 全绿 |
 | **M3** | `pvc watch`（fsnotify）/ Web Worker 倒排（触发：50k 页）/ FSA 彩蛋 | 触发条件驱动 |
 
 ## 7. 待拍板（留用户决策）

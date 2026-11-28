@@ -27,5 +27,6 @@
     "shardMaxBytes": 4194304,
     "excludeDirs": [".git", ".obsidian", "node_modules", "pvc-data", ".code-up"]
   },
+  "content": { "html": "iframe", "allowScripts": true },
   "search": { "topK": 20 }
 }
