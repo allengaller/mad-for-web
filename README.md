@@ -3,9 +3,9 @@
 > **Personal Vibe Cognition** —— 通过 agent vibe 认知，学习知识，研究行业。
 > 极速的本地 wiki 多源阅读框架：左侧「产 / 学 / 研」三个标签各挂一个 wiki repo，点击即切换；秒级索引、检索毫秒级、双击即读。
 
-**形态**：`pvc` 单一 Go 二进制（索引器 + 内嵌 vanilla JS 阅读器），零运行时依赖。源注册表（`~/.pvc/config.json`）把三个标签映射到任意本地 wiki repo——语义由你定义，框架不绑定。
+**形态**：`pvc` 单一 Go 二进制（索引器 + 内嵌 vanilla JS 阅读器），零运行时依赖。**源接线全部在配置文件里，随改随用**：`./pvc.json`（随库内置默认）→ `~/.pvc/config.json` → 改 root 即换任何源，标签语义由你定义。
 
-**默认接线（2026-11-29 拍板，可配置）**：
+**内置默认接线（2026-11-29 拍板）**：
 - **产** → ai-guru-database/console（五层产业链拆解）
 - **学** → [ai-guru-database/wiki](https://github.com/ai-guru-global/ai-guru-database)（3,400+ 页知识库）
 - **研** → ai-guru-database/wiki/20_论文精读（论文精读章，子目录即源）

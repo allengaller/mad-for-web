@@ -92,12 +92,22 @@ vanilla JS 单页（对齐 portal 生产版架构，无框架无构建链；**Go
 ### 2.4 多源模型（v0.4：产学研三标签）
 
 ```
-~/.pvc/config.json                # 源注册表 = 单一事实源
-  { "sources": [
-      { "key": "产", "name": "产业",   "root": "/path/to/industry-wiki"  },
-      { "key": "学", "name": "学习",   "root": "/path/to/ai-guru-database/wiki" },
-      { "key": "研", "name": "研究",   "root": "/path/to/ai-guru-database/console" } ],
-    "active": "学" }
+// pvc.json —— 源注册表 = 单一事实源（查找顺序见下）
+{
+  "protocol": 1,
+  "active": "学",
+  "sources": [
+    { "key": "产", "name": "产业", "root": "~/Documents/GitHub/ai-guru-global/ai-guru-database/console" },
+    { "key": "学", "name": "学习", "root": "~/Documents/GitHub/ai-guru-global/ai-guru-database/wiki" },
+    { "key": "研", "name": "研究", "root": "~/Documents/GitHub/ai-guru-global/ai-guru-database/wiki/20_论文精读" }
+  ],
+  "build": {
+    "outDir": "pvc-data",
+    "shardMaxBytes": 4194304,
+    "excludeDirs": [".git", ".obsidian", "node_modules", "pvc-data", ".code-up"]
+  },
+  "search": { "topK": 20 }
+}
 ```
 
 - **reader 左侧顶部三标签**：渲染自源注册表；点击 = 切换 active 源 → 懒加载该源的 `index.js / tree.js / shards`（单源协议 §3 原封不动，多源只是并排多份数据）。
@@ -106,6 +116,30 @@ vanilla JS 单页（对齐 portal 生产版架构，无框架无构建链；**Go
 - **框架不绑定语义**：标签文案、数量、含义全由配置决定（两个源或第四个源同样成立）——「产学研」是默认约定，不是硬编码。
 - **路由**：`#src=学&read=...`——跨源深链可分享可后退；切换源保持检索词不变（跨源对比同一主题是高频动作）。
 - **接线定稿（2026-11-29 用户拍板）**：产 → `ai-guru-database/console/`（五层产业链拆解）；学 → `ai-guru-database/wiki/`（3,400 页知识库）；研 → `ai-guru-database/wiki/20_论文精读/`（论文精读章）。「研」是 wiki 的**子目录**——验证「源根 = 任意 md 目录树」；三源同落一个 repo 也完全成立。20_论文精读恰是全库 mermaid 最重的章（243 图），顺带成为渐进增强的最佳试金石。
+- **配置文件规范**：①查找顺序 `./pvc.json`（repo 根/当前目录）→ `~/.pvc/config.json` → 内置默认（即随库的 pvc.json，接线已拍板）；②`root` 支持 `~` 展开（`os.UserHomeDir`）与绝对路径，指向**任意 md 目录树**（repo 根或子目录均可）；③支持 `//` 行注释（解析前剥离，零依赖实现）——配置是人手改的文件，可读性优先；④`excludeDirs` 全局可配、源级可覆盖；⑤`pvc source add` 写回当前生效的配置文件。
+- **检索范围**：v1 = 按 active 源检索（切源保持检索词）；全源聚合检索留待实际需要（P3，倒排结构天然支持多源 merge）。
+
+### 2.5 前台选型（v0.4 定稿）：vanilla JS，为什么
+
+**结论**：前台 = vanilla JS（ES2020，无框架、无构建链、无 node_modules）+ 自研 mini-markdown 渲染器 + 手写设计令牌 CSS。Go 后台管「真相」（索引/协议/服务），前台管「体验」（检索打分镜像 + 渲染），中间用协议 + golden 对拍锁死一致性。
+
+**逐项否决记录**（为什么不是别的）：
+
+| 备选 | 否决理由 |
+|---|---|
+| React / Vue | 需要 node 构建链（违背 G2 双击即用与 embed 直出）；阅读器是文档 UI——检索表 ≤20 行 + 单页正文替换，**没有 diff 需求**，虚拟 DOM 无用武之地；runtime 体积 30-100KB vs 自研 ~15KB |
+| Svelte | 同样需要编译步骤；性能收益在文档场景不可感知 |
+| 服务端渲染 / htmx | 每页渲染依赖服务端往返——违背 file:// 离线模式；客户端按页渲染 <5ms 已是极速 |
+| Web Components | 浏览器兼容面与 DX 收益不成比例，无框架时只是额外抽象 |
+| Tailwind / CSS-in-JS | 引入构建链；手写 tokens 设计令牌（portal 生产版验证过）零依赖且可移植 |
+| marked / micromark（md 渲染） | 体积与可控性；ai-guru 语料特性（中文、表格重、wikilink）自研 ~200 行更贴，且渲染器是性能预算的一部分（单页 <5ms 进 bench） |
+
+**分工边界**（工程纪律）：
+
+- **Go 后台 = 真相层**：目录扫描、frontmatter、倒排索引、分片、serve、协议版本——一切数据的 single source of truth。
+- **JS 前台 = 体验层**：检索打分是 Go 侧打分的**逐位镜像**（golden 对拍断言）；markdown 渲染、视图切换、键盘流；不做任何数据加工（渲染器坏了不影响索引正确性，反之亦然）。
+- **通信 = script 注入单机制**：`file://` 与 `http://127.0.0.1` 两模式同一套 `window.__PVC_*` 接线（portal 生产验证）；serve 模式下 fetch/预压缩 .gz 只是可选优化，不是第二套机制。
+- **状态 = hash 路由 + 单一 state 对象**：前进/后退/深链免费获得；不引状态库（portal P2 生产版同款模式）。
 
 ---
 

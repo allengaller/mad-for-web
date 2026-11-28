@@ -1,0 +1,31 @@
+// pvc-core 源注册表（单一事实源）
+// 查找顺序：./pvc.json → ~/.pvc/config.json → 本文件（内置默认）
+// root 支持 ~ 展开与绝对路径，指向任意 md 目录树（repo 根或子目录均可）
+// 本文件支持 // 行注释（索引器解析前剥离）
+{
+  "protocol": 1,
+  "active": "学",
+  "sources": [
+    {
+      "key": "产",
+      "name": "产业",
+      "root": "~/Documents/GitHub/ai-guru-global/ai-guru-database/console"
+    },
+    {
+      "key": "学",
+      "name": "学习",
+      "root": "~/Documents/GitHub/ai-guru-global/ai-guru-database/wiki"
+    },
+    {
+      "key": "研",
+      "name": "研究",
+      "root": "~/Documents/GitHub/ai-guru-global/ai-guru-database/wiki/20_论文精读"
+    }
+  ],
+  "build": {
+    "outDir": "pvc-data",
+    "shardMaxBytes": 4194304,
+    "excludeDirs": [".git", ".obsidian", "node_modules", "pvc-data", ".code-up"]
+  },
+  "search": { "topK": 20 }
+}
