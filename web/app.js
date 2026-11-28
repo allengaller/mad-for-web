@@ -483,4 +483,11 @@
   /* ---------- 启动 ---------- */
   bind();
   apply();
+  // serve 模式热重载（M3）：内容变更 → SSE → 刷新（file:// 无此端点，静默跳过）
+  if (ONLINE && window.EventSource) {
+    try {
+      var es = new EventSource('/events');
+      es.onmessage = function () { location.reload(); };
+    } catch (e) { /* 忽略：SSE 不可用即手动刷新 */ }
+  }
 })();

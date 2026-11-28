@@ -23,7 +23,8 @@ pvc open                                           # build + serve + 开浏览�
 # 其他常用
 pvc config                        # 查看生效配置
 pvc build --no-asOf               # 可 diff 产物（可入 git）
-pvc serve /path/to/any-wiki       # 零构建直读任意 md/html 目录
+pvc serve /path/to/any-wiki       # 零构建直读 + watch 热重载（改文件即刷新）
+pvc watch                          # 后台增量巡检（2s 轮询，变更即重建）
 pvc bench                         # 构建/检索延迟基准（p50/p95/p99）
 pvc build --strict                # 有隔离文件时失败（CI 用）
 ```

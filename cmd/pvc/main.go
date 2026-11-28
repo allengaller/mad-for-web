@@ -60,12 +60,7 @@ func run(cmd string, args []string) error {
 	case "open":
 		return runServe(args, true)
 	case "watch":
-		cfg, err := loadConfig()
-		if err != nil {
-			return err
-		}
-		_ = cfg
-		return fmt.Errorf("%s：%s", cmd, planHint)
+		return runWatch(args)
 	case "source":
 		return runSource(args)
 	case "genfixture":
@@ -269,6 +264,7 @@ func runServe(args []string, autoOpen bool) error {
 	port := fs.Int("port", 8765, "监听端口（仅绑定 127.0.0.1）")
 	source := fs.String("source", "", "仅服务指定源 key（默认全部注册源）")
 	noOpen := fs.Bool("no-open", false, "不自动开浏览器")
+	noWatch := fs.Bool("no-watch", false, "关闭内容变更自动刷新（M3 watch）")
 	// 位置参数（可选 root）允许出现在任意位置：按带值表分离 flag 与位置参数
 	takesValue := map[string]bool{"port": true, "source": true}
 	var positional []string
@@ -296,6 +292,7 @@ func runServe(args []string, autoOpen bool) error {
 	opt := server.Options{
 		Addr:   fmt.Sprintf("127.0.0.1:%d", *port),
 		Open:   autoOpen && !*noOpen,
+		Watch:  !*noWatch,
 		Source: *source,
 	}
 	if len(positional) > 0 {
@@ -358,6 +355,42 @@ func runSource(args []string) error {
 	fmt.Printf("✓ 已注册源 [%s] %s → %s（%d 个源 · active=%s）\n  下一步: pvc build\n",
 		src.Key, src.Root, target, len(cfg.Sources), cfg.Active)
 	return nil
+}
+
+func runWatch(args []string) error {
+	fs := flag.NewFlagSet("watch", flag.ExitOnError)
+	interval := fs.Int("interval", 2, "轮询间隔（秒）")
+	noAsOf := fs.Bool("no-asOf", false, "产物不带 asOf（可 diff 入 git）")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	opt := indexer.Options{
+		NoAsOf: *noAsOf, HTML: cfg.Content.HTML != "off",
+		Exclude: cfg.Build.ExcludeDirs, ShardMaxBytes: cfg.Build.ShardMaxBytes,
+	}
+	fmt.Printf("watch：每 %ds 增量巡检 %d 个源（Ctrl-C 退出）\n", *interval, len(cfg.Sources))
+	last := map[string]string{}
+	for {
+		for _, src := range cfg.Sources {
+			t0 := time.Now()
+			st, err := indexer.BuildSource(src, filepath.Join(cfg.Build.OutDir, src.Key), cfg.Build.ExcludeDirs, opt)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "  [%s] %v\n", src.Key, err)
+				continue
+			}
+			if last[src.Key] != "" && last[src.Key] != st.ContentHash {
+				fmt.Printf("%s ⟳ [%s] 内容已变更，索引已更新（%dms）\n",
+					time.Now().Format("15:04:05"), src.Key, st.ElapsedMs)
+			}
+			last[src.Key] = st.ContentHash
+			_ = t0
+		}
+		time.Sleep(time.Duration(*interval) * time.Second)
+	}
 }
 
 func runGenFixture(args []string) error {
