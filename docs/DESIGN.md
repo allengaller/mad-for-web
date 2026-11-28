@@ -1,5 +1,6 @@
-# pvc-core 设计与选型 v0.4
+# pvc-core 设计与选型 v0.4.2
 
+> v0.4.2（2026-11-29）：**前台成熟度修订**——md 渲染器自研→vendored markdown-it（§2.2/§2.5），检索库 MiniSearch 记为逃生舱，整体替代品复盘留档。
 > v0.4（2026-11-29）：**定位定稿 pvc = Personal Vibe Cognition**——产品形态升级为「产学研三源认知工作台」（§1/§2.1/新增 §2.4）；仓库更名 pvc-wiki → pvc-core。
 > v0.3（2026-11-28）：**索引器定稿 Go 单实现**（§2.1/§4/§8/§9 重写）——v0.2 的「双实现契约」被取代：协议 + golden fixture 即契约，Python 退出用户路径。
 > v0.2（2026-11-28）：新增 §8 性能工程、§9 工程成熟度。
@@ -64,7 +65,7 @@ Go 静态二进制，**零运行时依赖**（用户不需要 Python、不需要
 
 Go 的三个决定性优势：**goroutine 并行**遍历解析（20MB IO 并发吃满）；**`embed` 把 reader 打进二进制**——单二进制即完整产品；`GOOS/GOARCH` + goreleaser 一条命令三平台发布。
 
-**极速的关键决策不变：不预转 HTML**——分片存原始 md，渲染在客户端按页进行（单页 < 5ms）。构建退化为「并行 IO + 头部 4KB 正则提 frontmatter + JSON 编码」。
+**极速的关键决策不变：不预转 HTML**——分片存原始 md，渲染在客户端按页进行（v0.4.2 起用 vendored markdown-it，单页 <10ms）。构建退化为「并行 IO + 头部 4KB 正则提 frontmatter + JSON 编码」。
 
 frontmatter 识别（全部可选，缺了不报错）：`title`/`name_zh` → 标题；`summary` → 摘要；`updated`/`created` → 日期；`aliases` → 检索别名；`tier` → 主题色标记。无 frontmatter 的文件回退 H1 → 文件名。
 
@@ -77,7 +78,7 @@ vanilla JS 单页（对齐 portal 生产版架构，无框架无构建链；**Go
 - **三视图**：检索（结果表）/ 树（目录章节）/ 阅读（页内渲染），hash 路由（`#q=` `#read=`）前进后退可用。
 - **键盘流**（阅读器的灵魂）：`/` 聚焦检索 → 输入即搜 → `↑↓` 预览选择 → `Enter` 进入阅读 → `Esc` 返回结果 → `[` `]` 上一篇/下一篇（按树序）。
 - **数据接线**：复用 portal 已验证的 `<script>` 注入模式（`window.__PVC_*` 全局），`file://` 零 CORS 依赖。
-- **客户端 markdown 渲染**：自研 ~200 行 mini renderer——标题/列表/表格/代码块/行内码/引用/图片/普通链接/**wikilink**（`[[路径|别名]]`，命中索引→页内阅读，未命中→GitHub blob 回退）。不引 marked/micromark：体积与可控性考虑，且 ai-guru 语料特性（中文、表格重、wikilink）自研反而更贴。
+- **客户端 markdown 渲染（v0.4.2 修订：vendor 成熟件）**：**vendored markdown-it**（单文件 min.js 进 `web/vendor/`，pin 版本 + 记录 sha256，MIT）——CommonMark 合规是 3,400 页真实语料的正确性底线，嵌套列表/表格内行内码/转义边界这些坑由战场验证过的解析器兜住；**wikilink（`[[路径|别名]]`，命中→页内阅读/未命中→GitHub blob）与分段懒渲染仍是自研**（markdown-it 插件 API 挂载，打分镜像逻辑不动）。渲染预算放宽 <5ms→**<10ms**（仍远低于可感知阈值，进 bench）。
 - **渐进增强（可失败）**：代码高亮走 CDN `highlight.js` 按需加载，离线静默降级为纯文本——portal mermaid 的成熟降级模式。
 - **超大页**：> 150KB 的 md 按二级标题分段懒渲染（ai-guru 有 1MB+ 的面试题库页）。
 
@@ -121,7 +122,9 @@ vanilla JS 单页（对齐 portal 生产版架构，无框架无构建链；**Go
 
 ### 2.5 前台选型（v0.4 定稿）：vanilla JS，为什么
 
-**结论**：前台 = vanilla JS（ES2020，无框架、无构建链、无 node_modules）+ 自研 mini-markdown 渲染器 + 手写设计令牌 CSS。Go 后台管「真相」（索引/协议/服务），前台管「体验」（检索打分镜像 + 渲染），中间用协议 + golden 对拍锁死一致性。
+**结论**：前台 = vanilla JS（ES2020，无框架、无构建链）+ **vendored markdown-it 渲染（v0.4.2 修订）** + 手写设计令牌 CSS。Go 后台管「真相」（索引/协议/服务），前台管「体验」（检索打分镜像 + 渲染），中间用协议 + golden 对拍锁死一致性。
+
+> **v0.4.2 成熟度修订（2026-11-29）**：「更快」复核结论=无（各预算已近可感知极限，剩余收益在实现不在选型）；「更成熟」复核结论=有——自研 200 行 md 渲染器面对 3,400 页真实语料是成熟度最大短板，**换成 vendored markdown-it**（唯一构建为零的合规选择；micromark 依赖多包组合需打包、marked 合规性历史欠账）；「零构建链」≠「零依赖」，vendor 是 Go `vendor/` 同款纪律。
 
 **逐项否决记录**（为什么不是别的）：
 
@@ -132,7 +135,8 @@ vanilla JS 单页（对齐 portal 生产版架构，无框架无构建链；**Go
 | 服务端渲染 / htmx | 每页渲染依赖服务端往返——违背 file:// 离线模式；客户端按页渲染 <5ms 已是极速 |
 | Web Components | 浏览器兼容面与 DX 收益不成比例，无框架时只是额外抽象 |
 | Tailwind / CSS-in-JS | 引入构建链；手写 tokens 设计令牌（portal 生产版验证过）零依赖且可移植 |
-| marked / micromark（md 渲染） | 体积与可控性；ai-guru 语料特性（中文、表格重、wikilink）自研 ~200 行更贴，且渲染器是性能预算的一部分（单页 <5ms 进 bench） |
+| micromark（md 渲染） | 多包组合需打包才可用——违背零构建链红线 |
+| ~~自研 mini renderer~~（v0.4.2 已撤） | 200 行自定义代码对抗 3,400 页真实语料的解析边界（嵌套列表/表格内行内码/转义），成熟度短板——改 vendor markdown-it |
 
 **分工边界**（工程纪律）：
 
@@ -140,6 +144,12 @@ vanilla JS 单页（对齐 portal 生产版架构，无框架无构建链；**Go
 - **JS 前台 = 体验层**：检索打分是 Go 侧打分的**逐位镜像**（golden 对拍断言）；markdown 渲染、视图切换、键盘流；不做任何数据加工（渲染器坏了不影响索引正确性，反之亦然）。
 - **通信 = script 注入单机制**：`file://` 与 `http://127.0.0.1` 两模式同一套 `window.__PVC_*` 接线（portal 生产验证）；serve 模式下 fetch/预压缩 .gz 只是可选优化，不是第二套机制。
 - **状态 = hash 路由 + 单一 state 对象**：前进/后退/深链免费获得；不引状态库（portal P2 生产版同款模式）。
+
+**其余「更成熟」候选复核（v0.4.2，留档防重复讨论）**：
+
+- **检索库（MiniSearch / FlexSearch）**：成熟且极快，但我们的倒排在 **Go 侧构建期生成**（体积可控 ~+1MB、确定性、golden 对拍锁契约），搬进浏览器构建或耦合其内部 schema 都引入漂移风险。**记为逃生舱**：一旦需要前缀/模糊/同义词检索或 10k+ 页规模，优先评估 MiniSearch（支持 loadJSON 预建索引）。
+- **UI 壳微框架（preact + htm，无构建）**：4KB 级、确实无构建链——但三视图 + 两个列表的 UI 复杂度配不上多一层渲染抽象，**维持 vanilla**（活动部件最少原则）。
+- **整体替代品复盘**：Obsidian（编辑器，非轻量只读面）、mkdocs-material/Hugo/Zola（分钟级构建+检索弱+无多源标签+原生 wikilink 缺失）、mdBook（同前）——**没有任何现成品同时满足六条红线**（零构建 / file:// 双击 / 多源标签 / 毫秒检索 / wikilink / 单二进制）。结论维持：自建内核 + vendor 成熟部件是正确组合。
 
 ---
 
