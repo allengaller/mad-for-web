@@ -47,6 +47,7 @@ type SourceInfo struct {
 	Key         string `json:"key"`
 	Name        string `json:"name"`
 	Count       int    `json:"count"`
+	Root        string `json:"root,omitempty"` // 源根绝对路径（本地工具；B 轨 iframe 直展依赖）
 	AsOf        string `json:"asOf,omitempty"`
 	ContentHash string `json:"contentHash,omitempty"`
 }

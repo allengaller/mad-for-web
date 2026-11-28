@@ -70,7 +70,7 @@ func writeManifest(cfg config.Config, stats []Stats, opt Options) error {
 		asOfDate = time.Now().Format("2006-01-02")
 	}
 	for i, src := range cfg.Sources {
-		it := protocol.SourceInfo{Key: src.Key, Name: src.Name}
+		it := protocol.SourceInfo{Key: src.Key, Name: src.Name, Root: src.Root}
 		if i < len(stats) {
 			it.Count = stats[i].Records
 			it.AsOf = asOfDate

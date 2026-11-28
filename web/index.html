@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pvc · Personal Vibe Cognition</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./tokens.css">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./vendor/markdown-it.min.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到内容</a>
+  <header class="topbar">
+    <span class="brand">PVC <span class="dim">Personal Vibe Cognition</span></span>
+    <form id="q-form" role="search">
+      <input id="q" type="search" placeholder="检索（/ 聚焦）…" autocomplete="off" aria-label="检索">
+    </form>
+    <div id="tabs" class="tabs" role="tablist" aria-label="源"></div>
+  </header>
+  <div class="layout">
+    <aside class="side">
+      <p class="group">章节</p>
+      <nav id="tree-nav" aria-label="章节树"></nav>
+    </aside>
+    <main id="main">
+      <p class="statusbar" id="statusbar" aria-live="polite"></p>
+      <section id="results">
+        <table class="results">
+          <thead><tr><th>标题</th><th>路径</th><th>章节</th></tr></thead>
+          <tbody id="results-body"></tbody>
+        </table>
+      </section>
+      <section id="reader" hidden aria-label="阅读视图">
+        <div class="reader-actions">
+          <button type="button" id="r-back" class="btn">返回结果（Esc）</button>
+          <span id="r-crumb" class="crumb"></span>
+          <span class="r-tools" id="r-tools"></span>
+        </div>
+        <h1 id="r-title"></h1>
+        <div id="r-body" class="r-body"></div>
+      </section>
+    </main>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>

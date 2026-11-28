@@ -114,6 +114,9 @@ func runBuild(args []string) error {
 			return err
 		}
 	}
+	if err := copyDir("web", filepath.Join(cfg.Build.OutDir, "app")); err != nil {
+		return fmt.Errorf("reader 资产拷贝: %w", err)
+	}
 	total := time.Since(start)
 	var files, records, pages, shards, skipped int
 	for _, st := range stats {
@@ -158,6 +161,28 @@ func loadConfig() (config.Config, error) {
 		return cfg, errors.New("未注册任何源：创建 pvc.json 或执行 pvc source add <标签> <目录>")
 	}
 	return cfg, nil
+}
+
+// copyDir recursively copies src → dst (reader assets into pvc-data/app/).
+func copyDir(src, dst string) error {
+	return filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, 0o644)
+	})
 }
 
 func runConfig() error {
