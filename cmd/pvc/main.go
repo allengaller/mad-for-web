@@ -6,12 +6,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	pvcwebfs "github.com/allengaller/pvc-core"
 	"github.com/allengaller/pvc-core/internal/config"
 	"github.com/allengaller/pvc-core/internal/fixture"
 	"github.com/allengaller/pvc-core/internal/indexer"
@@ -114,7 +116,7 @@ func runBuild(args []string) error {
 			return err
 		}
 	}
-	if err := copyDir("web", filepath.Join(cfg.Build.OutDir, "app")); err != nil {
+	if err := copyReader(filepath.Join(cfg.Build.OutDir, "app")); err != nil {
 		return fmt.Errorf("reader 资产拷贝: %w", err)
 	}
 	total := time.Since(start)
@@ -220,13 +222,14 @@ func runBench(args []string) error {
 	return nil
 }
 
-// copyDir recursively copies src → dst (reader assets into pvc-data/app/).
-func copyDir(src, dst string) error {
-	return filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+// copyReader writes the embedded reader assets into dst (pvc-data/app/).
+// 从 embed FS 拷贝：与二进制内 reader 恒一致，且 build 的 cwd 无关。
+func copyReader(dst string) error {
+	return fs.WalkDir(pvcwebfs.FS, "web", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		rel, err := filepath.Rel(src, p)
+		rel, err := filepath.Rel("web", p)
 		if err != nil {
 			return err
 		}
@@ -234,7 +237,7 @@ func copyDir(src, dst string) error {
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o755)
 		}
-		data, err := os.ReadFile(p)
+		data, err := pvcwebfs.FS.ReadFile(p)
 		if err != nil {
 			return err
 		}
