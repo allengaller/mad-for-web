@@ -31,6 +31,8 @@ pvc build --strict                # 有隔离文件时失败（CI 用）
 
 **file:// 双击**：`pvc build` 后双击 `pvc-data/app/index.html`——无需任何服务，离线可用（渐进增强：代码高亮需网络，缺失降级纯文本）。
 
+**在线 Demo**：[allengaller.github.io/pvc-core](https://allengaller.github.io/pvc-core/)——自托管狗粮：pvc-core 索引本仓 README/docs 并部署（main 推送自动更新）。
+
 ## 性能（M 系 Mac 实测，预算进 CI）
 
 | 指标 | 预算 | 实测 |

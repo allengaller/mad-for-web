@@ -1,0 +1,72 @@
+name: Demo
+
+# 自托管狗粮（PLAN P8）：用 pvc-core 索引本仓 README/docs 并部署为在线 Demo。
+# https://allengaller.github.io/pvc-core/
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'cmd/**'
+      - 'internal/**'
+      - 'webfs.go'
+      - 'docs/**'
+      - 'README.md'
+      - '.github/workflows/demo.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+
+      - name: Build pvc binary
+        run: go build -o pvc ./cmd/pvc
+
+      # 狗粮配置：索引本仓自身（README + docs/）；与仓库 pvc.json（本地 ai-guru 路径）无关
+      - name: Build demo data
+        run: |
+          mkdir demo && cd demo
+          cat > pvc.json <<EOF
+          {
+            "active": "docs",
+            "sources": [
+              { "key": "docs", "name": "文档", "root": "$GITHUB_WORKSPACE/docs" },
+              { "key": "about", "name": "关于", "root": "$GITHUB_WORKSPACE" }
+            ],
+            "build": { "outDir": "pvc-data" },
+            "content": { "html": "off", "allowScripts": false },
+            "search": { "topK": 20 }
+          }
+          EOF
+          ../pvc build --no-asOf --strict
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: demo/pvc-data
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
