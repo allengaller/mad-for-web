@@ -188,6 +188,7 @@
 
   function renderTabs() {
     var el = $('tabs');
+    if (fsa) { el.innerHTML = '<span class="tab active">📁 本地目录</span>'; return; }
     if (!sources || !sources.sources) { el.innerHTML = ''; return; }
     var h = '';
     for (var i = 0; i < sources.sources.length; i++) {
@@ -222,13 +223,14 @@
     var body = $('results-body');
     var bar = $('statusbar');
     if (!state.q) {
-      bar.textContent = index ? ('当前源 ' + curKey + ' · ' + index.count + ' 页 · 输入关键词开始检索（/ 聚焦）') : '正在加载数据…';
+      bar.textContent = fsa ? ('📁 本地目录 · ' + index.count + ' 页 · 输入关键词开始检索（/ 聚焦）')
+        : index ? ('当前源 ' + curKey + ' · ' + index.count + ' 页 · 输入关键词开始检索（/ 聚焦）') : '正在加载数据…';
       body.innerHTML = '';
       return;
     }
     bar.innerHTML = '命中 <b>' + hits.length + '</b> 条' +
       (state.p ? ' · 限定章节 <code>' + esc(state.p) + '</code>' : '') +
-      (curKey ? ' · 源 <b>' + esc(curKey) + '</b>' : '');
+      (curKey && !fsa ? ' · 源 <b>' + esc(curKey) + '</b>' : '');
     var h = '';
     for (var i = 0; i < hits.length; i++) {
       var r = hits[i].rec;
@@ -321,6 +323,7 @@
   }
 
   function openRead(path) {
+    if (fsa) { openReadFsa(path); return; }
     ensureSourceData(function (err0) {
       var info = activeInfo();
       var recs = (index && index.records) || [];
@@ -358,10 +361,134 @@
     });
   }
 
+  function openReadFsa(path) {
+    var recs = (index && index.records) || [];
+    var rec = null;
+    for (var i = 0; i < recs.length; i++) if (recs[i].p === path) { rec = recs[i]; break; }
+    setReader(true);
+    $('r-crumb').textContent = path;
+    $('r-title').textContent = rec ? rec.t : path;
+    $('r-body').innerHTML = '';
+    $('r-tools').innerHTML = '';
+    if (!rec) { $('r-body').innerHTML = '<p class="r-note">该路径不在索引中。</p>'; return; }
+    var pageDir = path.indexOf('/') >= 0 ? path.slice(0, path.lastIndexOf('/')) : '';
+    if (rec.k === 'page') {
+      if (!fsa.blobs[path]) fsa.blobs[path] = URL.createObjectURL(fsa.files[path]);
+      var url = fsa.blobs[path];
+      $('r-body').innerHTML = '<iframe class="r-frame" src="' + esc(url) + '" title="原生 HTML 页"></iframe>';
+      $('r-tools').innerHTML = '<a href="' + esc(url) + '" target="_blank" rel="noopener">新窗打开 ↗</a>';
+      return;
+    }
+    var mdText = fsa.md[path] || '';
+    if (!md) {
+      $('r-body').innerHTML = '<pre class="r-note">markdown-it 未加载。</pre>';
+      return;
+    }
+    mdText = mdText.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
+    $('r-body').innerHTML = md.render(preprocessMD(mdText, pageDir));
+  }
+
   function setReader(on) {
     $('reader').hidden = !on;
     $('results').hidden = on;
     $('statusbar').hidden = on;
+  }
+
+  /* ---------- FSA 彩蛋（DESIGN §4 D）：浏览器直开本地目录，手边无 pvc 二进制时的兜底 ---------- */
+  var fsa = null; // { recs, md: {path: text}, files: {path: File}, blobs: {path: url} }
+  function fsaSupported() { return typeof window.showDirectoryPicker === 'function'; }
+
+  function fsaChapterCount(records) {
+    var counts = {}, order = [];
+    for (var i = 0; i < records.length; i++) {
+      var s = records[i].s;
+      if (!counts[s]) { counts[s] = 0; order.push(s); }
+      counts[s]++;
+    }
+    order.sort();
+    return order.map(function (s) { return { n: s, c: counts[s], p: s + '/' }; });
+  }
+
+  async function fsaWalk(dirHandle, prefix, depth, out) {
+    if (depth > 8) return;
+    for await (var entry of dirHandle.values()) {
+      var name = entry.name;
+      if (name.charAt(0) === '.' || name === 'node_modules' || name === 'pvc-data') continue;
+      var rel = prefix ? prefix + '/' + name : name;
+      if (entry.kind === 'directory') {
+        await fsaWalk(entry, rel, depth + 1, out);
+        continue;
+      }
+      var lower = name.toLowerCase();
+      if (lower.slice(-3) !== '.md' && lower.slice(-5) !== '.html') continue;
+      var file = await entry.getFile();
+      var raw = await file.text();
+      var section = prefix || '_root';
+      if (lower.slice(-5) === '.html') {
+        var m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(raw);
+        out.recs.push({ t: m ? m[1].trim() : name, p: rel, s: section, x: '', k: 'page' });
+        out.files[rel] = file;
+        continue;
+      }
+      var stripped = raw.replace(/^\uFEFF/, '');
+      var fm = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(stripped);
+      var body = stripped, title = '', summary = '', date = '';
+      if (fm) {
+        body = stripped.slice(fm[0].length);
+        var km, keyRe = /^([A-Za-z_]+):\s*(.*)$/gm;
+        while ((km = keyRe.exec(fm[1]))) {
+          var v = km[2].trim().replace(/^["']|["']$/g, '');
+          if (km[1] === 'title' && !title) title = v;
+          else if (km[1] === 'name_zh' && !title) title = v;
+          else if (km[1] === 'summary' && !summary) summary = v;
+          else if ((km[1] === 'updated' || km[1] === 'created') && !date && /^\d{4}-\d{2}(-\d{2})?$/.test(v)) date = v;
+        }
+      }
+      if (!title) {
+        var h = /^#\s+(.+)$/m.exec(body);
+        title = h ? h[1].trim() : name.replace(/\.md$/i, '');
+      }
+      if (!summary) {
+        var paras = body.split(/\n\s*\n/);
+        for (var pi = 0; pi < paras.length; pi++) {
+          var line = paras[pi].trim();
+          if (!line || line.charAt(0) === '#' || line === '---') continue;
+          if (line.charAt(0) === '>') {
+            line = line.replace(/^>\s*/gm, '');
+            if (line.indexOf('中文简称') === 0) continue;
+          }
+          summary = line.replace(/[*_>#~]+|\[\[|\]\]|\[|\]\([^)]*\)/g, '').slice(0, 300);
+          break;
+        }
+      }
+      out.recs.push({ t: title, p: rel, s: section, d: date, x: summary, k: 'md' });
+      out.md[rel] = body;
+    }
+  }
+
+  async function enterFsa() {
+    var handle;
+    try {
+      handle = await window.showDirectoryPicker({ mode: 'read' });
+    } catch (e) {
+      return; // 用户取消
+    }
+    $('statusbar').textContent = '正在索引本地目录…';
+    var out = { recs: [], md: {}, files: {}, blobs: {} };
+    var t0 = Date.now();
+    await fsaWalk(handle, '', 0, out);
+    fsa = out;
+    index = { protocol: 1, count: out.recs.length, records: out.recs };
+    tree = { chapters: fsaChapterCount(out.recs) };
+    inverted = null;
+    pathSet = null;
+    curKey = null;
+    state.src = ''; state.read = '';
+    renderTabs(); renderTree();
+    setReader(false);
+    renderResults();
+    $('statusbar').textContent = '📁 本地目录「' + handle.name + '」· ' + out.recs.length +
+      ' 页 · 索引耗时 ' + (Date.now() - t0) + 'ms（线性检索，无倒排）';
   }
 
   /* ---------- 路由 ---------- */
@@ -392,6 +519,13 @@
     var h = parseHash();
     state.q = h.q; state.p = h.p; state.read = h.read; state.src = h.src;
     if (!document.activeElement || document.activeElement.id !== 'q') $('q').value = state.q;
+    if (fsa) { // FSA 模式：数据已在内存，直渲染
+      renderTabs(); renderTree();
+      if (state.read) { openRead(state.read); return; }
+      setReader(false);
+      renderResults();
+      return;
+    }
     ensureSources(function () {
       defaultSrc = (sources && sources.active) || '';
       if (!state.src) state.src = defaultSrc;
@@ -482,6 +616,10 @@
 
   /* ---------- 启动 ---------- */
   bind();
+  if (fsaSupported()) {
+    $('fsa-btn').hidden = false;
+    $('fsa-btn').addEventListener('click', function () { enterFsa(); });
+  }
   apply();
   // serve 模式热重载（M3）：内容变更 → SSE → 刷新（file:// 无此端点，静默跳过）
   if (ONLINE && window.EventSource) {
