@@ -119,6 +119,13 @@ func runBuild(args []string) error {
 	if err := copyReader(filepath.Join(cfg.Build.OutDir, "app")); err != nil {
 		return fmt.Errorf("reader 资产拷贝: %w", err)
 	}
+	// 根入口重定向 → app/（Pages 等静态托管的双击等价物）
+	redirect := "<!doctype html><html lang=\"zh\"><head><meta charset=\"utf-8\">" +
+		"<meta http-equiv=\"refresh\" content=\"0;url=app/\"><title>pvc</title></head>" +
+		"<body>入口在 <a href=\"app/\">app/</a></body></html>\n"
+	if err := os.WriteFile(filepath.Join(cfg.Build.OutDir, "index.html"), []byte(redirect), 0o644); err != nil {
+		return err
+	}
 	total := time.Since(start)
 	var files, records, pages, shards, skipped int
 	for _, st := range stats {
