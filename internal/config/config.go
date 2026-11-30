@@ -13,9 +13,10 @@ import (
 
 // Source is one reader tab (产/学/研 by default; semantics are user-defined).
 type Source struct {
-	Key  string `json:"key"`
-	Name string `json:"name"`
-	Root string `json:"root"`
+	Key   string `json:"key"`
+	Name  string `json:"name"`
+	Root  string `json:"root"`
+	Entry string `json:"entry,omitempty"` // 默认打开页（源内相对路径，须在索引内；切到该源时自动打开）
 }
 
 // BuildOpts controls indexer output.

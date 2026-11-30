@@ -10,6 +10,7 @@ import (
 
 	"github.com/allengaller/mad-for-web/internal/config"
 	"github.com/allengaller/mad-for-web/internal/fixture"
+	"github.com/allengaller/mad-for-web/internal/protocol"
 )
 
 func buildFixture(t *testing.T, opt Options) (string, Stats) {
@@ -59,7 +60,7 @@ func TestBuildFixture(t *testing.T) {
 	if err := json.Unmarshal([]byte(payload), &idx); err != nil {
 		t.Fatal(err)
 	}
-	if idx.Protocol != 1 || idx.Count != 307 {
+	if idx.Protocol != protocol.Version || idx.Count != 307 {
 		t.Errorf("index header = %+v", idx)
 	}
 	// inverted.js / tree.js / sources-less cache 存在

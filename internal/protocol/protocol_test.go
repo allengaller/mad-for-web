@@ -11,7 +11,7 @@ import (
 // The snapshot below is the wire contract: field order and names are frozen.
 func TestIndexSnapshot(t *testing.T) {
 	idx := Index{
-		Protocol:    1,
+		Protocol:    2,
 		AsOf:        "2026-11-29",
 		Count:       2,
 		ContentHash: "abc123",
@@ -21,7 +21,7 @@ func TestIndexSnapshot(t *testing.T) {
 			{Title: "设计页", Path: "产/site.html", Section: "产", Track: TrackPage},
 		},
 	}
-	want := `{"protocol":1,"asOf":"2026-11-29","count":2,"contentHash":"abc123","shardSplit":["20_论文精读"],"records":[{"t":"倒排索引","p":"学/20_论文精读/a.md","s":"20_论文精读","d":"2026-11-29","x":"秒级索引"},{"t":"设计页","p":"产/site.html","s":"产","k":"page"}]}`
+	want := `{"protocol":2,"asOf":"2026-11-29","count":2,"contentHash":"abc123","shardSplit":["20_论文精读"],"records":[{"t":"倒排索引","p":"学/20_论文精读/a.md","s":"20_论文精读","d":"2026-11-29","x":"秒级索引"},{"t":"设计页","p":"产/site.html","s":"产","k":"page"}]}`
 	got, err := json.Marshal(idx)
 	if err != nil {
 		t.Fatal(err)
@@ -47,9 +47,12 @@ func TestTreeAndSourcesSnapshot(t *testing.T) {
 	if string(got) != want {
 		t.Errorf("tree drift: %s", got)
 	}
-	src := Sources{Protocol: 1, Active: "学", Items: []SourceInfo{{Key: "学", Name: "学习", Count: 3400}}}
+	src := Sources{Protocol: 2, Active: "学", Items: []SourceInfo{
+		{Key: "学", Name: "学习", Count: 3400},
+		{Key: "产", Name: "产业", Count: 594, Entry: "console/index.html"},
+	}}
 	got, _ = json.Marshal(src)
-	want = `{"protocol":1,"active":"学","sources":[{"key":"学","name":"学习","count":3400}]}`
+	want = `{"protocol":2,"active":"学","sources":[{"key":"学","name":"学习","count":3400},{"key":"产","name":"产业","count":594,"entry":"console/index.html"}]}`
 	if string(got) != want {
 		t.Errorf("sources drift: %s", got)
 	}

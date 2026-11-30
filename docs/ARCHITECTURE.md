@@ -92,7 +92,7 @@ flowchart TD
 
 ```text
 mad-data/
-├── sources.js                 # window.__MAD_SOURCES__（protocol + active + 源清单）
+├── sources.js                 # window.__MAD_SOURCES__（protocol + active + 源清单，源可带默认页 entry）
 ├── index.html                 # 入口重定向 → app/
 ├── app/                       # reader 静态资产（build 时从 embed 拷贝刷新）
 └── <源key>/
@@ -210,6 +210,7 @@ flowchart LR
 
 - **目录树**：由 `index.records` 的完整路径构建（章节 → 子目录 → 文件）；根级文件归入 `_root` 章（与 Go `countChapters` 同源）；`tree.js` 保留为降级兜底（pageTree 缺失时回退顶层章节）。
 - **文章目录**：渲染完成后从 `#r-body` 的 h2–h4 自动提取（>1 条才显示）；折叠偏好记忆 `localStorage['mad.toc.collapsed']`，窄屏（<1080px）默认折叠；`toc-hide`/`toc-show` 切换 `#reader.toc-collapsed`。
+- **console 对齐（v0.7）**：正文首个 H1 存在时隐藏独立页标题（单标题）；`_index.md` 作为目录「概览」入口（树中不重复显示为同名文件，面包屑以目录名收尾）；根级文件不再归入 `_root` 虚拟分组（legacy `#p=_root/` 深链仍兼容）；frontmatter 的 层 / 成熟度 / 更新 渲染为标题下元信息徽章。
 - **章节过滤兼容**：顶层目录按记录 `s` 字段匹配（含 `_root`），子目录按路径前缀匹配。
 
 锚点：`web/app.js`（buildPageTree / renderTreeUl / renderTree / matchPrefix / buildTOC / setTocCollapsed / updateTocActive）、`web/index.html`（#tree-nav / #tree-clear / #toc / #toc-show / #toc-hide）。

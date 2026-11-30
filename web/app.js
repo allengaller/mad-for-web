@@ -259,13 +259,10 @@
         node = node.dirs[parts[j]];
         node.count++;
       }
+      if (isIndexPage(r.p)) { node.index = r; continue; } // _index.md = 目录首页（概览），不当普通文件
       node.files.push({ t: r.t || parts[parts.length - 1], p: r.p });
     }
-    if (root.files.length) { // 根目录页单独成 _root 章，与 Go countChapters 同源
-      root.dirs._root = { name: '_root', path: '_root/', dirs: {}, files: root.files, count: root.files.length };
-      root.files = [];
-    }
-    return root;
+    return root; // 根级文件直接挂在顶层（不再合成 _root 虚拟分组；legacy #p=_root/ 深链仍兼容）
   }
 
   function expandAncestors(path) {
@@ -301,6 +298,10 @@
         '<span class="count">' + d.count + '</span></button>';
       if (open) h += renderTreeUl(d);
       h += '</li>';
+    }
+    if (node.index) {
+      var curI = state.read === node.index.p ? ' current' : '';
+      h += '<li role="treeitem"><button type="button" class="file-node overview' + curI + '" data-path="' + esc(node.index.p) + '" title="' + esc((node.index.t || '概览') + '（目录概览）') + '">概览</button></li>';
     }
     var files = node.files.slice().sort(function (a, b) { return a.p < b.p ? -1 : a.p > b.p ? 1 : 0; });
     for (var k = 0; k < files.length; k++) {
@@ -458,6 +459,44 @@
     return out.join('/');
   }
 
+  function isIndexPage(p) { return /(^|\/)_index\.md$/i.test(String(p || '')); }
+  function dirOf(p) {
+    var i = String(p).lastIndexOf('/');
+    return i < 0 ? '' : String(p).slice(0, i);
+  }
+
+  // 剥 frontmatter 并取元信息（层/成熟度/更新等，console 生成页的中文键）
+  function splitFrontmatter(text) {
+    var m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
+    if (!m) return { meta: {}, body: text };
+    var meta = {}, lines = m[1].split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var kv = /^([^:\s]+)\s*:\s*(.*)$/.exec(lines[i]);
+      if (kv) meta[kv[1]] = kv[2].replace(/^["']|["']$/g, '').trim();
+    }
+    return { meta: meta, body: text.slice(m[0].length) };
+  }
+
+  // console 对齐：单标题 + 元信息徽章（层/成熟度/更新）；节点键即标题不重复展示
+  function applyReaderChrome(rec, path, meta, body) {
+    var hasH1 = /^\s*#\s+\S/.test(body || '');
+    $('r-title').textContent = rec ? rec.t : path;
+    $('r-title').style.display = hasH1 ? 'none' : '';
+    var h = '';
+    if (meta['层']) h += '<span class="badge" title="层">' + esc(meta['层']) + '</span>';
+    if (meta['成熟度']) h += '<span class="badge badge-mat" title="成熟度">' + esc(meta['成熟度']) + '</span>';
+    if (meta['更新']) h += '<span class="badge" title="更新">更新 ' + esc(meta['更新']) + '</span>';
+    return h ? '<div class="page-meta">' + h + '</div>' : '';
+  }
+
+  function readerCrumb(path) {
+    if (isIndexPage(path)) {
+      var d = dirOf(path);
+      return d ? d + '/' : path;
+    }
+    return path;
+  }
+
   function preprocessMD(text, pageDir) {
     var pc = protectCode(text);
     var t = pc.text;
@@ -589,8 +628,9 @@
       for (var i = 0; i < recs.length; i++) if (recs[i].p === path) { rec = recs[i]; break; }
       setReader(true);
       clearTOC();
-      $('r-crumb').textContent = path;
+      $('r-crumb').textContent = readerCrumb(path);
       $('r-title').textContent = rec ? rec.t : path;
+      $('r-title').style.display = '';
       $('r-body').innerHTML = '';
       $('r-tools').innerHTML = '';
       if (!rec) { $('r-body').innerHTML = '<p class="r-note">该路径不在索引中。</p>'; return; }
@@ -613,9 +653,10 @@
           $('r-body').innerHTML = '<pre class="r-note">markdown-it 未加载：\n' + esc(mdText.slice(0, 4000)) + '</pre>';
           return;
         }
-        // 剥 frontmatter（分片存原始文件；渲染从正文开始）
-        mdText = mdText.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
-        $('r-body').innerHTML = md.render(preprocessMD(mdText, pageDir));
+        // console 对齐：剥 frontmatter + 元信息徽章；正文首 H1 存在则隐藏独立标题
+        var fm = splitFrontmatter(mdText);
+        var metaHtml = applyReaderChrome(rec, path, fm.meta, fm.body);
+        $('r-body').innerHTML = metaHtml + md.render(preprocessMD(fm.body, pageDir));
         buildTOC();
       });
     });
@@ -627,8 +668,9 @@
     for (var i = 0; i < recs.length; i++) if (recs[i].p === path) { rec = recs[i]; break; }
     setReader(true);
     clearTOC();
-    $('r-crumb').textContent = path;
+    $('r-crumb').textContent = readerCrumb(path);
     $('r-title').textContent = rec ? rec.t : path;
+    $('r-title').style.display = '';
     $('r-body').innerHTML = '';
     $('r-tools').innerHTML = '';
     if (!rec) { $('r-body').innerHTML = '<p class="r-note">该路径不在索引中。</p>'; return; }
@@ -645,8 +687,8 @@
       $('r-body').innerHTML = '<pre class="r-note">markdown-it 未加载。</pre>';
       return;
     }
-    mdText = mdText.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
-    $('r-body').innerHTML = md.render(preprocessMD(mdText, pageDir));
+    var metaHtml = applyReaderChrome(rec, path, (fsa.meta && fsa.meta[path]) || {}, mdText);
+    $('r-body').innerHTML = metaHtml + md.render(preprocessMD(mdText, pageDir));
     buildTOC();
   }
 
@@ -694,12 +736,13 @@
       }
       var stripped = raw.replace(/^\uFEFF/, '');
       var fm = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(stripped);
-      var body = stripped, title = '', summary = '', date = '';
+      var body = stripped, title = '', summary = '', date = '', meta = {};
       if (fm) {
         body = stripped.slice(fm[0].length);
-        var km, keyRe = /^([A-Za-z_]+):\s*(.*)$/gm;
+        var km, keyRe = /^([^:\s]+)\s*:\s*(.*)$/gm;
         while ((km = keyRe.exec(fm[1]))) {
           var v = km[2].trim().replace(/^["']|["']$/g, '');
+          meta[km[1]] = v;
           if (km[1] === 'title' && !title) title = v;
           else if (km[1] === 'name_zh' && !title) title = v;
           else if (km[1] === 'summary' && !summary) summary = v;
@@ -725,6 +768,7 @@
       }
       out.recs.push({ t: title, p: rel, s: section, d: date, x: summary, k: 'md' });
       out.md[rel] = body;
+      out.meta[rel] = meta;
     }
   }
 
@@ -736,7 +780,7 @@
       return; // 用户取消
     }
     $('statusbar').textContent = '正在索引本地目录…';
-    var out = { recs: [], md: {}, files: {}, blobs: {} };
+    var out = { recs: [], md: {}, meta: {}, files: {}, blobs: {} };
     var t0 = Date.now();
     await fsaWalk(handle, '', 0, out);
     fsa = out;

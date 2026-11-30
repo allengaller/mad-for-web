@@ -167,9 +167,10 @@ const wsE = makeWs('off', { content: 'off' });
 const wsP = makeWs('proto');
 mkdirSync(join(wsP, 'src2'), { recursive: true });
 writeFileSync(join(wsP, 'src2', '你好.md'), '# 你好\n\n第二源正文\n');
+writeFileSync(join(wsP, 'src2', 'index.html'), '<!doctype html><html><head><title>二源首页</title></head><body>ENTRY_OK</body></html>');
 writeFileSync(join(wsP, 'mad.json'), JSON.stringify({
   protocol: 1, active: 't',
-  sources: [{ key: 't', name: '测试', root: 'src' }, { key: 't2', name: '二源', root: 'src2' }],
+  sources: [{ key: 't', name: '测试', root: 'src' }, { key: 't2', name: '二源', root: 'src2', entry: 'index.html' }],
   build: { outDir: 'out', shardMaxBytes: 4194304, excludeDirs: ['.git'] },
   content: { html: 'iframe', allowScripts: true },
   search: { topK: 20 },
@@ -258,10 +259,18 @@ async function findWikilinkPage(key, idx) {
   }
   return null;
 }
+async function fetchPageText(key, idx, p) {
+  const sk = shardKeyOf(idx, p);
+  const sh = await fetchGlobal(
+    `${A}/data/${encodeURIComponent(key)}/pages/${encodeURIComponent(sk.replace(/\//g, '__') + '.js')}`,
+    '__MAD_SHARDS__');
+  return (sh[sk] || {})[p] || '';
+}
 const REAL = {
   active: '', other: null, chapter: '', chapter2: '',
   deep: '', alt: '', rootQuery: '', rootExpect: '', query: '',
   htmlPage: null, otherHtmlPage: null, wikiPage: null,
+  otherIdx: null, otherIndexPage: null, otherIndexMeta: '',
 };
 if (!SKIP_REAL) {
   const srcs = await fetchGlobal(`${A}/data/sources.js`, '__MAD_SOURCES__');
@@ -289,7 +298,21 @@ if (!SKIP_REAL) {
   if (REAL.other) {
     try {
       const oidx = await fetchGlobal(`${A}/data/${encodeURIComponent(REAL.other)}/index.js`, '__MAD_INDEX__');
+      REAL.otherIdx = oidx;
       REAL.otherHtmlPage = (oidx.records.find(r => r.k === 'page') || {}).p || null;
+      // console 对齐用例：优先找含「成熟度」的 _index.md 目录首页做样例
+      const idxPages = oidx.records.filter(r => /(^|\/)_index\.md$/i.test(r.p)).slice(0, 8);
+      for (const r of idxPages) {
+        try {
+          const raw = await fetchPageText(REAL.other, oidx, r.p);
+          const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw);
+          if (fm && /^成熟度\s*:/m.test(fm[1])) { REAL.otherIndexPage = r.p; REAL.otherIndexMeta = raw; break; }
+        } catch {}
+      }
+      if (!REAL.otherIndexPage && idxPages[0]) {
+        REAL.otherIndexPage = idxPages[0].p;
+        try { REAL.otherIndexMeta = await fetchPageText(REAL.other, oidx, idxPages[0].p); } catch {}
+      }
     } catch {}
   }
   console.log(`    真实语料发现: 源=${REAL.active} 其他源=${REAL.other} 章节=${REAL.chapter}+${REAL.chapter2} 深链=${REAL.deep} 根页=${REAL.rootQuery} 查询=${REAL.query} html=${REAL.htmlPage} wiki=${REAL.wikiPage}`);
@@ -494,6 +517,24 @@ test('mad e2e（TESTPLAN §3/§4）', async t => {
     await page.close();
   });
 
+  await t.test('UI-10 console 对齐：_index 概览 + 单标题 + 元信息徽章', REAL.otherIndexPage ? realOpt : { skip: '真实语料无 _index.md' }, async () => {
+    const { page, errors } = await openPage(browser,
+      `${A}/#src=${encodeURIComponent(REAL.other)}&read=` + encodeURIComponent(REAL.otherIndexPage));
+    await waitSel(page, '#r-body h1');
+    const h1 = await page.locator('#reader .reader-doc h1:visible').count();
+    assert.equal(h1, 1, `可见 h1 应恰一条（单标题），got ${h1}`);
+    const crumb = await page.locator('#r-crumb').innerText();
+    assert.ok(!/_index\.md$/i.test(crumb) && crumb.endsWith('/'), `面包屑应为目录名: ${crumb}`);
+    assert.ok(await page.locator('#tree-nav .file-node.overview').count() >= 1, '树中应有「概览」入口');
+    const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(REAL.otherIndexMeta || '');
+    const keys = fm ? ['层', '成熟度', '更新'].filter(k => new RegExp('^' + k + '\\s*:', 'm').test(fm[1])) : [];
+    assert.ok(keys.includes('成熟度'), `示例 _index 应含成熟度，got ${keys.join('/') || '无'}`);
+    const badges = await page.locator('.page-meta .badge').count();
+    assert.equal(badges, keys.length, `徽章数应与 frontmatter 一致（${keys.join('/')}）`);
+    noErrors(errors);
+    await page.close();
+  });
+
   await t.test('键盘流：/ 聚焦 · ↑↓ Enter 开页 · Esc 返回 · [ ] 翻页', REAL.query ? realOpt : { skip: '无法从语料推导检索词' }, async () => {
     const { page, errors } = await openPage(browser, A + '/#');
     await page.keyboard.press('/');
@@ -603,6 +644,26 @@ test('mad e2e（TESTPLAN §3/§4）', async t => {
     await page.locator('.tab[data-key="t2"]').click();
     await page.waitForFunction(() => !document.getElementById('proto-banner') &&
       document.querySelectorAll('#tree-nav li').length > 0, null, { timeout: 8000 });
+    noErrors(errors);
+    await page.close();
+  });
+
+  await t.test('SRC-01 源 entry：切源自落默认页，返回结果回列表，再点标签重开', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const errors = [];
+    page.on('pageerror', e => errors.push(String(e)));
+    await page.goto(`${P}/#`, { waitUntil: 'domcontentloaded' });
+    await page.locator('.tab[data-key="t2"]').click();
+    await page.waitForSelector('.r-frame', { timeout: 8000 });
+    const src = await page.locator('.r-frame').getAttribute('src');
+    assert.ok(src.includes('src/t2/index.html'), `iframe src=${src}`);
+    // 返回结果 → 列表视图，默认页不再可见（iframe 仅隐藏，沿用既有 reader 行为）
+    await page.locator('#r-back').click();
+    await page.waitForFunction(() => document.getElementById('reader').hidden, null, { timeout: 8000 });
+    assert.equal(await page.locator('.r-frame').isVisible(), false, '回列表后默认页不可见');
+    // 再点已激活标签 → 重新打开默认页
+    await page.locator('.tab[data-key="t2"]').click();
+    await page.waitForSelector('.r-frame', { timeout: 8000 });
     noErrors(errors);
     await page.close();
   });

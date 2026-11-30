@@ -5,7 +5,8 @@
     {
       "key": "产",
       "name": "产业",
-      "root": "~/Documents/GitHub/allengaller/mad-ai/console"
+      "root": "~/Documents/GitHub/allengaller/mad-ai/console",
+      "entry": "console/index.html"
     },
     {
       "key": "学",
@@ -37,7 +38,9 @@
       "aihot-mirror",
       "docs",
       "tools",
-      "_book"
+      "_book",
+      "reference",
+      "归档"
     ]
   },
   "content": {

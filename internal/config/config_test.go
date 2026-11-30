@@ -84,6 +84,12 @@ func TestLoadRepoConfig(t *testing.T) {
 	if cfg.Sources[2].Key != "研" {
 		t.Errorf("third source = %+v", cfg.Sources[2])
 	}
+	// 产 源默认落在工作台（v0.7 entry）
+	for _, s := range cfg.Sources {
+		if s.Key == "产" && s.Entry != "console/index.html" {
+			t.Errorf("产 entry = %q", s.Entry)
+		}
+	}
 }
 
 func TestLookupOrder(t *testing.T) {

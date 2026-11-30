@@ -33,7 +33,7 @@ flowchart TD
 | 检索契约 | `search_test.go` | golden 20（含 `expect_empty`）+ 调 `node scripts/parity.mjs` 逐位对拍 + 预算（node 不在则 skip） |
 | protocol | `protocol_test.go` | wire 快照（index/tree/sources）+ **Go↔JS 协议常量对拍（v0.6）** |
 | server | `server_test.go` | 路由 / `/src/` 白名单、**缺失源降级 / 全缺报错 / `--strict` / watch 告警去重（v0.6）** |
-| E2E | `scripts/e2e.mjs` | 32 测试（R 回归锁 / UI+键盘 / EDGE / MODE / PERF 分组；含人工与未实现 skip 项） |
+| E2E | `scripts/e2e.mjs` | 34 测试（R 回归锁 / UI+键盘 / EDGE / MODE / PERF 分组；含人工与未实现 skip 项） |
 | 性能 | `scripts/perf.mjs` | 真实语料检索 p50/p95/p99 + 预算门禁（exit 1） |
 | **回归入口** | **`scripts/regress.sh`** | **单一命令：gofmt → vet → test -race（-count=1）→ JS 语法 → e2e 子集；`REAL=1` 追加全量 e2e + 真实语料 perf** |
 | **配置同步** | **`scripts/sync-default.sh`** | **`mad.json` → `internal/config/default_mad.json`（嵌入默认逐字节一致契约）** |
@@ -47,8 +47,8 @@ flowchart TD
 | 合成 bench（契约预算断言） | `TestSearchContract`（3,500 文件确定性语料） | ✅ 全量重建 **127ms**（<300ms）· 检索 **p95 1.27ms**（<10ms） |
 | 真实构建 | `mad build`（4 源） | ✅ **~0.5s** · 11,575 文件 / 11,561 记录 / 101 分片（学 单源全量重写 569ms） |
 | PERF-01 真实语料检索 | `node scripts/perf.mjs 学 30` | ✅ 10,036 记录 · 720 样本：golden p50 4.24 / p95 4.84ms；真实命中 p50 4.24 / p95 5.25ms；**合计 p95 4.97ms**（<10ms）→ PASS |
-| E2E 全量 | `node scripts/e2e.mjs` | ✅ **27 过 / 0 挂 / 5 跳**（跳=2 人工 + 3 未实现，见 §4） |
-| E2E CI 子集 | `MAD_E2E_SKIP_REAL=1 node scripts/e2e.mjs` | ✅ **9 过 / 0 挂 / 23 跳** |
+| E2E 全量 | `node scripts/e2e.mjs` | ✅ **29 过 / 0 挂 / 5 跳**（跳=2 人工 + 3 未实现，见 §4） |
+| E2E CI 子集 | `MAD_E2E_SKIP_REAL=1 node scripts/e2e.mjs` | ✅ **10 过 / 0 挂 / 24 跳** |
 | PERF-02 单页渲染 | e2e 内嵌（markdown-it 打点） | ✅ 通过（历史档 5.40ms < 10ms，2026-11-29） |
 | EDGE-06 watch 闭环 | e2e：起 watch 服务 → 改源文件 | ✅ SSE `reload` ≤6s |
 
@@ -65,6 +65,14 @@ flowchart TD
 | `TestReaderProtocolConstantInSync` | `web/app.js` `PROTOCOL` == `protocol.Version` | 协议常量同步 |
 | e2e `EDGE-03` | index.protocol=99 → banner + 拒渲染 + 换源撤横幅（**CI 实跑**） | 协议握手 |
 | e2e `EDGE-03b` | sources.protocol=99 → banner + 无标签无树（**CI 实跑**） | 协议握手 |
+
+### 2.4 v0.7 源默认页（新增）
+
+| 测试 | 断言 | 对应能力 |
+|---|---|---|
+| e2e `SRC-01` | 切到带 `entry` 的源自动打开默认页（iframe src 含 `/src/t2/index.html`）；「返回结果」回列表不重开；再点标签重开 | 源默认页（协议 v2） |
+| `TestLoadRepoConfig` | 仓库 `mad.json` 产源 `entry=console/index.html` | 配置 |
+| `TestTreeAndSourcesSnapshot` | sources wire 含可选 `entry`（omitempty，字段顺序冻结） | 协议 v2 |
 
 ## 3. 用例总表（e2e）
 
@@ -93,6 +101,8 @@ flowchart TD
 | UI-03 | 源切换换树换计数、tab active | ✅ |
 | UI-04 | 目录 sticky：滚动 800px 侧栏不动 | ✅ |
 | UI-06/07 | 清除按钮位置 / 状态栏 `aria-live` 播报 | ✅（并入 R-05b / R-02） |
+| UI-09 | 源默认页 `entry`：切源自落 / 返回结果 / 重开（e2e `SRC-01`） | ✅ |
+| UI-10 | console 对齐：`_index` 概览入口 / 单标题 / 元信息徽章 / 面包屑目录收尾 | ✅ |
 | 键盘流 | `/` 聚焦 · `↑↓ Enter` 开页 · `Esc` 返回 · `[ ]` 翻页 | ✅ |
 
 ### 3.3 健壮性与边界（EDGE）

@@ -1,5 +1,6 @@
-# mad-for-web 设计与选型 v0.6
+# mad-for-web 设计与选型 v0.7
 
+> v0.7（2026-11-30）：**源默认页 entry（协议 v2，additive）**——`mad.json` 源可声明 `entry` 默认打开页，切换到该源自动打开（产 → `console/index.html`）；检索、章节与「返回结果」行为不变。
 > v0.6（2026-11-30）：**稳定性与工程化加固**——原子写、孤儿分片清理、serve 缺失源降级（`--strict` 兜底）、watch 错误上浮、协议握手补全（sources/index 双重校验 + Go↔JS 常量对拍）；文档重构为「ARCH 图册 + 本文 ADR + PLAN 台账 + TESTPLAN 唯一测试源」。
 > v0.5（2026-11-30）：**产品标识统一 pvc → mad**——MAD = My Apex Destination（我最终的目的地 / 我的巅峰归宿）；二进制 / 配置 / 数据目录 / 协议全局量（`__MAD_*`）全部更名；仓库更名 pvc-core → mad-for-web。
 > v0.4.4（2026-11-29）：**MDX 评估留档并最终裁决不考虑**（ADR-05）——表现力结论、不采用的四代价、web components 轻量替代。
@@ -43,7 +44,7 @@
 | ADR-06 | 索引器 Go 单实现（放弃 Python 双实现） | v0.3 |
 | ADR-07 | 多源注册表 + 产学研三源接线定稿 | v0.4 |
 | ADR-08 | watch 用 2s 轮询而非 fsnotify | M3 |
-| ADR-09 | 协议 v1 + 双重握手（sources/index + 常量对拍） | v0.1 / v0.6 |
+| ADR-09 | 协议 v2 + 双重握手（sources/index + 常量对拍） | v0.1 / v0.6 / v0.7 |
 | ADR-10 | 稳定性防线：原子写 / 孤儿清理 / 缺失源降级 / watch 告警 | v0.6 |
 
 ### ADR-01 单二进制 + embed
@@ -103,7 +104,7 @@
   "protocol": 1,
   "active": "学",
   "sources": [
-    { "key": "产", "name": "产业", "root": "~/Documents/GitHub/allengaller/mad-ai/console" },
+    { "key": "产", "name": "产业", "root": "~/Documents/GitHub/allengaller/mad-ai/console", "entry": "console/index.html" },
     { "key": "学", "name": "学习", "root": "~/Documents/GitHub/allengaller/mad-ai/wiki" },
     { "key": "研", "name": "研究", "root": "~/Documents/GitHub/allengaller/mad-ai/wiki/20_论文精读" },
     { "key": "禅", "name": "禅修", "root": "~/Documents/GitHub/zenx-global/zenx-database/content" }
@@ -114,6 +115,7 @@
 
 - **查找顺序**：`./mad.json` → `~/.mad/config.json` → 内置默认（随库 mad.json）；`source add` 写回当前生效文件。
 - **配置规范**：`root` 支持 `~` 与绝对路径，指向任意 md 目录树；支持 `//` 行注释；`excludeDirs` 全局可配。
+- **源默认页（v0.7）**：源可选声明 `entry`（源内相对路径，须在索引内）；切换到该源自动打开默认页；「返回结果」回列表，检索/章节视图不受影响；无 `entry` 的源行为不变。
 - **接线定稿（2026-11-29 用户拍板）**：产 → `mad-ai/console`；学 → `mad-ai/wiki`；研 → `mad-ai/wiki/20_论文精读`（子目录源，验证「源根 = 任意目录树」）。
 - **v0.6 补充**：serve 启动时 `active` 指向失效源会自动回退首个存活源；缺失源默认跳过（ADR-10）。
 - **检索范围**：v1 = 按 active 源检索（切源保持检索词）；全源聚合检索列入 v2 backlog（倒排天然支持 merge）。
@@ -124,19 +126,20 @@
 **理由**：零依赖红线内 fsnotify 需要平台事件库；轮询实现简单、跨平台一致，2s 对个人 wiki 场景足够。
 **后果**：变更感知延迟 ≤2s（预算断言 ≤6s）；v0.6 起构建错误按源去重上浮 stderr、恢复时提示，轮询不因单源故障中断。
 
-### ADR-09 协议 v1 与双重握手
+### ADR-09 协议 v2 与双重握手
 
 **决策**：产物以 script 全局量注入，协议版本写入 `sources.js` 与各源 `index.js`；reader 双重校验。
 
 | 全局量 | 内容 |
 |---|---|
-| `__MAD_SOURCES__` | `{protocol, active, sources:[{key,name,count,root,asOf,contentHash}]}` |
+| `__MAD_SOURCES__` | `{protocol, active, sources:[{key,name,count,root,asOf,contentHash,entry?}]}` |
 | `__MAD_INDEX__` | `{protocol, asOf, count, contentHash, shardSplit, records:[{t,p,s,d,x,k?}]}` |
 | `__MAD_TREE__` | `{chapters:[{n,c,p}]}` |
 | `__MAD_INVERTED__` | `{token: [postings]}` |
 | `__MAD_SHARDS__[key]` | `{相对路径: 原始 md}`（懒加载；html 不进 shard） |
 
 - **握手**：`sources.protocol` 或 `index.protocol` ≠ reader `PROTOCOL` → 顶部 banner（role=alert）+ 拒绝渲染；切到合法源撤横幅。
+- **v0.7 协议 v2（additive）**：sources 条目新增可选 `entry`（源默认页）；Go/JS 常量同步升 2，旧产物由双重握手拦截并提示重跑 build。
 - **常量同步**：Go `protocol.Version` 与 `web/app.js` `PROTOCOL` 由 `TestReaderProtocolConstantInSync` 交叉断言。
 - **分片规则**：顶层目录 1 shard；序列化 >4MB 的章按二级目录再分，切分名单进 `index.shardSplit`。
 - **打分**：空格分词 AND；标题精确 8 / 包含 3 / 路径 2 / 摘要 1；topK=20；Go↔JS 逐位对拍（`scripts/parity.mjs`）。

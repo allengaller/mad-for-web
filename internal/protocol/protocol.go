@@ -2,7 +2,7 @@
 // JSON field names are frozen: any change requires a protocol version bump.
 package protocol
 
-const Version = 1
+const Version = 2 // v2：sources 条目新增可选 entry（源默认打开页，DESIGN ADR-09）
 
 // Content tracks (DESIGN §2.6).
 const (
@@ -47,7 +47,8 @@ type SourceInfo struct {
 	Key         string `json:"key"`
 	Name        string `json:"name"`
 	Count       int    `json:"count"`
-	Root        string `json:"root,omitempty"` // 源根绝对路径（本地工具；B 轨 iframe 直展依赖）
+	Root        string `json:"root,omitempty"`  // 源根绝对路径（本地工具；B 轨 iframe 直展依赖）
+	Entry       string `json:"entry,omitempty"` // 源默认打开页（源内相对路径）
 	AsOf        string `json:"asOf,omitempty"`
 	ContentHash string `json:"contentHash,omitempty"`
 }

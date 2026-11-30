@@ -121,6 +121,11 @@ main:focus { outline: none; } /* 程序化聚焦滚动主区：反馈由内容�
 .r-body .wikilink-miss { color: var(--muted); border-bottom: 1px dashed var(--muted); }
 .r-frame { width: 100%; height: min(78vh, 900px); border: 1px solid var(--rule-strong); border-radius: var(--radius); background: #fff; }
 .r-note { color: var(--muted); font-size: 14px; }
+#tree-nav .file-node.overview { color: var(--muted); font-size: 12px; padding-left: 34px; }
+#tree-nav .file-node.overview.current { color: var(--accent-text); }
+.page-meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 18px; }
+.page-meta .badge { font-size: 12px; line-height: 1; padding: 4px 10px; border: 1px solid var(--rule); border-radius: 999px; color: var(--muted); background: var(--paper-2); }
+.page-meta .badge-mat { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
 @media (max-width: 800px) {
   .layout { grid-template-columns: 1fr; }
   .side { display: none; }

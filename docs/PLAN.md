@@ -1,7 +1,7 @@
 # mad-for-web 开发台账（PLAN）
 
 > 定位：里程碑进度与证据台账。验收标准以 [TESTPLAN.md](TESTPLAN.md) 为唯一事实源；决策见 [DESIGN.md](DESIGN.md)；架构见 [ARCHITECTURE.md](ARCHITECTURE.md)。
-> 更新：2026-11-30（v0.6）。
+> 更新：2026-11-30（v0.7）。
 
 ## 状态矩阵
 
@@ -18,6 +18,7 @@
 | P8 | 打磨与发布 | ⚠️ 部分 | goreleaser / demo Pages / 协议横幅 / 自托管狗粮 ✅；IndexedDB、gzip/ETag、page 全屏 ⛔（见 backlog） |
 | M3 | watch | ✅（轮询实现） | `watchLoop` 2s + SSE；e2e EDGE-06 |
 | M4 | 稳定性与文档加固（v0.6） | ✅ | 原子写 / 孤儿清理 / 缺失源降级 / 握手补全 / 回归测试 / 文档重构（ARCHITECTURE 重写） |
+| M5 | 源默认页 entry（v0.7 / 协议 v2） | ✅ | `config.Source.Entry` → `sources.js`；切源自落；e2e `SRC-01` |
 
 ## 挂起与未完成（v2 backlog）
 
