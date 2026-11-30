@@ -24,7 +24,7 @@ flowchart LR
     D2["mad-data/源/pages/*.js（分片）"]
     D3["mad-data/app/（reader 资产）"]
   end
-  RD["reader（vanilla JS）<br/>三视图 · 键盘流 · 双轨阅读"]
+  RD["reader（vanilla JS）<br/>三视图 · 目录树 · TOC · 键盘流 · 双轨阅读"]
   SRC --> IDX
   CFG --> IDX
   IDX --> OUT
@@ -196,7 +196,25 @@ flowchart LR
 
 锚点：`.github/workflows/{ci,demo,release}.yml`、`.goreleaser.yaml`。
 
-## 10. 可靠性防线（v0.6）
+## 10. reader UI：目录树与文章目录（v0.6）
+
+```mermaid
+flowchart LR
+  IDX["index.records（完整路径）"] --> BT["buildPageTree<br/>dirs（count=递归页数）+ files"]
+  BT --> RT["renderTreeUl<br/>dir-node[data-prefix] · file-node[data-path]<br/>role=tree / aria-expanded"]
+  RT -- "点击目录" --> P["#p=&lt;dir&gt;/ 过滤<br/>顶层按 s 字段，子目录按路径前缀"]
+  RT -- "点击文件" --> RD["#read=&lt;path&gt; 阅读"]
+  P --> EXP["expanded 展开态<br/>expandAncestors 同步当前 p/read"]
+  MD["r-body 渲染后的 h2/h3/h4"] --> TOC["#toc-nav 文章目录<br/>空态 toc-empty · 滚动高亮 · 点击跳转"]
+```
+
+- **目录树**：由 `index.records` 的完整路径构建（章节 → 子目录 → 文件）；根级文件归入 `_root` 章（与 Go `countChapters` 同源）；`tree.js` 保留为降级兜底（pageTree 缺失时回退顶层章节）。
+- **文章目录**：渲染完成后从 `#r-body` 的 h2–h4 自动提取（>1 条才显示）；折叠偏好记忆 `localStorage['mad.toc.collapsed']`，窄屏（<1080px）默认折叠；`toc-hide`/`toc-show` 切换 `#reader.toc-collapsed`。
+- **章节过滤兼容**：顶层目录按记录 `s` 字段匹配（含 `_root`），子目录按路径前缀匹配。
+
+锚点：`web/app.js`（buildPageTree / renderTreeUl / renderTree / matchPrefix / buildTOC / setTocCollapsed / updateTocActive）、`web/index.html`（#tree-nav / #tree-clear / #toc / #toc-show / #toc-hide）。
+
+## 11. 可靠性防线（v0.6）
 
 | 防线 | 机制 | 锚点 |
 |---|---|---|
