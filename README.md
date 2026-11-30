@@ -3,6 +3,8 @@
 > **MAD = My Apex Destination（我最终的目的地 / 我的巅峰归宿）**——通过 agent vibe 认知，学习知识，研究行业。
 > 极速的本地 wiki 多源阅读框架：左侧「产 / 学 / 研」多源切换；秒级索引、毫秒级检索、双击即读。
 
+**官网**：<https://allengaller.github.io/mad-for-web-site/> · **在线体验（Live Demo）**：<https://allengaller.github.io/mad-for-web/>
+
 **形态**：`mad` 单一 Go 二进制（索引器 + 内嵌 vanilla JS reader，渲染用 vendored markdown-it），零运行时依赖、零构建链。**双轨内容**：md 客户端渲染（可直嵌 HTML/SVG/canvas），原生 HTML 页一等公民（原样服务 + iframe 嵌入/全屏接管）。**源接线全部在 `mad.json`**，随改随用。
 
 ## 快速开始
