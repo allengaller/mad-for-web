@@ -9,7 +9,7 @@ import (
 func TestUpsertSourceCreatesAndUpdates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	local := filepath.Join(t.TempDir(), "pvc.json")
+	local := filepath.Join(t.TempDir(), "mad.json")
 	if err := os.WriteFile(local, []byte("{\"active\":\"学\",\"sources\":[{\"key\":\"学\",\"name\":\"学习\",\"root\":\"/tmp/w\"}]}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestUpsertSourceCreatesAndUpdates(t *testing.T) {
 	if cfg2.Active != "研" || len(cfg2.Sources) != 2 {
 		t.Errorf("round-trip: %+v", cfg2)
 	}
-	// 无任何配置文件时写到 ~/.pvc/config.json
+	// 无任何配置文件时写到 ~/.mad/config.json
 	home2 := t.TempDir()
 	t.Setenv("HOME", home2)
 	if err := os.Chdir(t.TempDir()); err != nil {
@@ -53,8 +53,8 @@ func TestUpsertSourceCreatesAndUpdates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(home2, ".pvc", "config.json")); err != nil {
-		t.Error("expected ~/.pvc/config.json created")
+	if _, err := os.Stat(filepath.Join(home2, ".mad", "config.json")); err != nil {
+		t.Error("expected ~/.mad/config.json created")
 	}
 	if len(cfg.Sources) != 1 {
 		t.Errorf("fresh upsert: %+v", cfg)

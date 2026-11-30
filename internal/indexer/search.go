@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/allengaller/pvc-core/internal/protocol"
+	"github.com/allengaller/mad-for-web/internal/protocol"
 )
 
 // SearchRecords is the Go reference implementation of the reader's search
@@ -151,11 +151,11 @@ func GoldenQueries() []string {
 // LoadForSearch reads index.js + inverted.js back for search/bench use.
 func LoadForSearch(outDir string) ([]record, map[string][]uint32, error) {
 	var idx protocol.Index
-	if err := loadJS(filepath.Join(outDir, "index.js"), "window.__PVC_INDEX__=", &idx); err != nil {
+	if err := loadJS(filepath.Join(outDir, "index.js"), "window.__MAD_INDEX__=", &idx); err != nil {
 		return nil, nil, err
 	}
 	var inv map[string][]uint32
-	if err := loadJS(filepath.Join(outDir, "inverted.js"), "window.__PVC_INVERTED__=", &inv); err != nil {
+	if err := loadJS(filepath.Join(outDir, "inverted.js"), "window.__MAD_INVERTED__=", &inv); err != nil {
 		return nil, nil, err
 	}
 	return idx.Records, inv, nil

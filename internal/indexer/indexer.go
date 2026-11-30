@@ -18,8 +18,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/allengaller/pvc-core/internal/config"
-	"github.com/allengaller/pvc-core/internal/protocol"
+	"github.com/allengaller/mad-for-web/internal/config"
+	"github.com/allengaller/mad-for-web/internal/protocol"
 )
 
 type record = protocol.Record
@@ -42,6 +42,7 @@ type Stats struct {
 	Pages         int      `json:"pages"`
 	Shards        int      `json:"shards"`
 	ShardsSkipped int      `json:"shardsSkipped"`
+	ShardsRemoved int      `json:"shardsRemoved,omitempty"`
 	ShardSplit    []string `json:"shardSplit,omitempty"`
 	Oversized     []string `json:"oversized,omitempty"`
 	Quarantined   []string `json:"quarantined,omitempty"`
@@ -78,7 +79,7 @@ func writeManifest(cfg config.Config, stats []Stats, opt Options) error {
 		}
 		man.Items = append(man.Items, it)
 	}
-	return writeJS(filepath.Join(cfg.Build.OutDir, "sources.js"), "window.__PVC_SOURCES__=", man)
+	return writeJS(filepath.Join(cfg.Build.OutDir, "sources.js"), "window.__MAD_SOURCES__=", man)
 }
 
 type task struct {
@@ -261,6 +262,7 @@ func BuildSource(src config.Source, outDir string, exclude []string, opt Options
 	sort.Strings(quarantine)
 
 	// ---- 5. 快路径：零变更 + --no-asOf ⇒ 产物零写入 ----
+	// 零变更 ⇒ 分片集合不变 ⇒ 不产生新孤儿，孤儿清理只在慢路径执行
 	if !anyChanged && opt.NoAsOf && cache.LastCount > 0 {
 		_, _, finals, splitSet := groupShards(tasks, isQuar, curMeta, opt.ShardMaxBytes)
 		allClean := true
@@ -423,14 +425,33 @@ func finalizeSlow(
 			st.Oversized = append(st.Oversized, k)
 		}
 		keyJSON, _ := json.Marshal(k)
-		body := "window.__PVC_SHARDS__=window.__PVC_SHARDS__||{};window.__PVC_SHARDS__[" +
+		body := "window.__MAD_SHARDS__=window.__MAD_SHARDS__||{};window.__MAD_SHARDS__[" +
 			string(keyJSON) + "]=" + string(enc) + ";"
-		if err := os.WriteFile(filepath.Join(outDir, "pages", shardFile(k)), []byte(body), 0o644); err != nil {
+		if err := writeFileAtomic(filepath.Join(outDir, "pages", shardFile(k)), []byte(body)); err != nil {
 			return st, err
 		}
 		newShards[k] = shardMeta{Files: man}
 	}
 	sort.Strings(st.Oversized)
+
+	// 孤儿分片清理：pages/ 的唯一产出方是本构建，命名或协议变更后不留陈旧 .js
+	if entries, err := os.ReadDir(filepath.Join(outDir, "pages")); err == nil {
+		keep := make(map[string]bool, len(newShards))
+		for k := range newShards {
+			keep[shardFile(k)] = true
+		}
+		for _, e := range entries {
+			name := e.Name()
+			if e.IsDir() || !strings.HasSuffix(name, ".js") || keep[name] {
+				continue
+			}
+			if err := os.Remove(filepath.Join(outDir, "pages", name)); err != nil {
+				fmt.Fprintf(os.Stderr, "mad: 清理孤儿分片 %s: %v\n", name, err)
+				continue
+			}
+			st.ShardsRemoved++
+		}
+	}
 
 	// 倒排：零变更复用，否则全量重建
 	var inverted map[string][]uint32
@@ -462,13 +483,13 @@ func finalizeSlow(
 	if !opt.NoAsOf {
 		idx.AsOf = time.Now().Format("2006-01-02")
 	}
-	if err := writeJS(filepath.Join(outDir, "index.js"), "window.__PVC_INDEX__=", idx); err != nil {
+	if err := writeJS(filepath.Join(outDir, "index.js"), "window.__MAD_INDEX__=", idx); err != nil {
 		return st, err
 	}
-	if err := writeJS(filepath.Join(outDir, "inverted.js"), "window.__PVC_INVERTED__=", inverted); err != nil {
+	if err := writeJS(filepath.Join(outDir, "inverted.js"), "window.__MAD_INVERTED__=", inverted); err != nil {
 		return st, err
 	}
-	if err := writeJS(filepath.Join(outDir, "tree.js"), "window.__PVC_TREE__=", protocol.Tree{Chapters: countChapters(records)}); err != nil {
+	if err := writeJS(filepath.Join(outDir, "tree.js"), "window.__MAD_TREE__=", protocol.Tree{Chapters: countChapters(records)}); err != nil {
 		return st, err
 	}
 
@@ -588,7 +609,7 @@ func writeJS(path, prefix string, v any) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(prefix+string(enc)+";"), 0o644)
+	return writeFileAtomic(path, []byte(prefix+string(enc)+";"))
 }
 
 func topOf(rel string) string {

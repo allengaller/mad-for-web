@@ -1,4 +1,4 @@
-// Package config loads the pvc source registry (pvc.json).
+// Package config loads the mad source registry (mad.json).
 // Lookup order and schema are frozen in DESIGN §2.4.
 package config
 
@@ -46,25 +46,25 @@ type Config struct {
 	Search   SearchOpts  `json:"search"`
 }
 
-//go:embed default_pvc.json
+//go:embed default_mad.json
 var bundledDefault []byte
 
 var defaults = Config{
 	Protocol: 1,
-	Build:    BuildOpts{OutDir: "pvc-data", ShardMaxBytes: 4 << 20, ExcludeDirs: []string{".git", ".obsidian", "node_modules", "pvc-data", ".code-up"}},
+	Build:    BuildOpts{OutDir: "mad-data", ShardMaxBytes: 4 << 20, ExcludeDirs: []string{".git", ".obsidian", "node_modules", "mad-data", ".code-up"}},
 	Content:  ContentOpts{HTML: "iframe", AllowScripts: true},
 	Search:   SearchOpts{TopK: 20},
 }
 
 // Resolve returns the effective config path by lookup order:
-// ./pvc.json → ~/.pvc/config.json → "" (bundled default).
+// ./mad.json → ~/.mad/config.json → "" (bundled default).
 func Resolve() (string, error) {
-	if _, err := os.Stat("pvc.json"); err == nil {
-		return "pvc.json", nil
+	if _, err := os.Stat("mad.json"); err == nil {
+		return "mad.json", nil
 	}
 	home, err := os.UserHomeDir()
 	if err == nil {
-		p := filepath.Join(home, ".pvc", "config.json")
+		p := filepath.Join(home, ".mad", "config.json")
 		if _, err := os.Stat(p); err == nil {
 			return p, nil
 		}
@@ -73,7 +73,7 @@ func Resolve() (string, error) {
 }
 
 // Load reads path and merges it over the bundled default.
-// An empty path means the bundled default (repo pvc.json copy).
+// An empty path means the bundled default (repo mad.json copy).
 func Load(path string) (Config, error) {
 	cfg := defaults
 	raw := bundledDefault

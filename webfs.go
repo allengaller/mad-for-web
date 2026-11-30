@@ -1,4 +1,4 @@
-// Package webfs embeds the reader assets (web/) into the pvc binary.
+// Package webfs embeds the reader assets (web/) into the mad binary.
 package webfs
 
 import (

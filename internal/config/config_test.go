@@ -39,28 +39,35 @@ func TestExpandTilde(t *testing.T) {
 	}
 }
 
-// The bundled default must never drift from the repo pvc.json.
+// The bundled default must never drift from the repo mad.json.
 func TestBundledDefaultMatchesRepo(t *testing.T) {
-	repo, err := os.ReadFile(filepath.Join("..", "..", "pvc.json"))
+	repo, err := os.ReadFile(filepath.Join("..", "..", "mad.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	bundled, err := os.ReadFile("default_pvc.json")
+	bundled, err := os.ReadFile("default_mad.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(bundled) != string(repo) {
-		t.Error("default_pvc.json 与仓库 pvc.json 不同步——重新 cp")
+		t.Error("default_mad.json 与仓库 mad.json 不同步——运行 scripts/sync-default.sh（或 cp mad.json internal/config/default_mad.json）")
 	}
 }
 
 func TestLoadRepoConfig(t *testing.T) {
-	cfg, err := Load(filepath.Join("..", "..", "pvc.json"))
+	cfg, err := Load(filepath.Join("..", "..", "mad.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Sources) != 3 {
-		t.Fatalf("want 3 sources, got %d", len(cfg.Sources))
+	// 源数量随用户注册变化，只要求必需源在场（产/学/研）
+	keys := map[string]bool{}
+	for _, s := range cfg.Sources {
+		keys[s.Key] = true
+	}
+	for _, want := range []string{"产", "学", "研"} {
+		if !keys[want] {
+			t.Fatalf("missing source %q, got %v", want, keys)
+		}
 	}
 	if cfg.Active != "学" {
 		t.Errorf("active = %s", cfg.Active)
@@ -82,16 +89,16 @@ func TestLoadRepoConfig(t *testing.T) {
 func TestLookupOrder(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	if err := os.MkdirAll(filepath.Join(home, ".pvc"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, ".mad"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	homeCfg := filepath.Join(home, ".pvc", "config.json")
+	homeCfg := filepath.Join(home, ".mad", "config.json")
 	if err := os.WriteFile(homeCfg, []byte("{\"active\":\"B\",\"sources\":[{\"key\":\"B\",\"name\":\"b\",\"root\":\"/tmp/b\"}]}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	local := t.TempDir()
 	t.Chdir(local)
-	localCfg := filepath.Join(local, "pvc.json")
+	localCfg := filepath.Join(local, "mad.json")
 	if err := os.WriteFile(localCfg, []byte("{\"active\":\"A\",\"sources\":[{\"key\":\"A\",\"name\":\"a\",\"root\":\"/tmp/a\"}]}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +108,7 @@ func TestLookupOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Active != "A" {
-		t.Errorf("local pvc.json should win, got active=%s", cfg.Active)
+		t.Errorf("local mad.json should win, got active=%s", cfg.Active)
 	}
 	if err := os.Remove(localCfg); err != nil {
 		t.Fatal(err)
@@ -112,7 +119,7 @@ func TestLookupOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Active != "B" {
-		t.Errorf("~/.pvc should win next, got active=%s", cfg.Active)
+		t.Errorf("~/.mad should win next, got active=%s", cfg.Active)
 	}
 	if err := os.Remove(homeCfg); err != nil {
 		t.Fatal(err)
@@ -124,7 +131,7 @@ func TestLookupOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Sources) != 3 || cfg.Active != "学" {
+	if len(cfg.Sources) < 3 || cfg.Active != "学" {
 		t.Errorf("bundled default broken: active=%s sources=%d", cfg.Active, len(cfg.Sources))
 	}
 }

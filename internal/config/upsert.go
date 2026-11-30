@@ -9,7 +9,7 @@ import (
 
 // UpsertSource registers or updates a source in the effective config file
 // and persists it. Empty path (bundled default in effect) writes
-// ~/.pvc/config.json; otherwise the resolved file is rewritten.
+// ~/.mad/config.json; otherwise the resolved file is rewritten.
 // 注意：写回为规范 JSON（手写 // 注释会被规范化掉，DESIGN §2.4）。
 func UpsertSource(path string, src Source, setActive bool) (Config, error) {
 	if path == "" {
@@ -23,7 +23,7 @@ func UpsertSource(path string, src Source, setActive bool) (Config, error) {
 			if err != nil {
 				return Config{}, err
 			}
-			path = filepath.Join(home, ".pvc", "config.json")
+			path = filepath.Join(home, ".mad", "config.json")
 		}
 	}
 	cfg := defaults

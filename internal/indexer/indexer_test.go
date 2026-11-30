@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/allengaller/pvc-core/internal/config"
-	"github.com/allengaller/pvc-core/internal/fixture"
+	"github.com/allengaller/mad-for-web/internal/config"
+	"github.com/allengaller/mad-for-web/internal/fixture"
 )
 
 func buildFixture(t *testing.T, opt Options) (string, Stats) {
@@ -18,7 +18,7 @@ func buildFixture(t *testing.T, opt Options) (string, Stats) {
 	if _, err := fixture.Generate(root, fixture.Options{Files: 300, HTML: 5, Dirty: true, Seed: 9}); err != nil {
 		t.Fatal(err)
 	}
-	out := filepath.Join(t.TempDir(), "pvc-data", "test")
+	out := filepath.Join(t.TempDir(), "mad-data", "test")
 	st, err := BuildSource(config.Source{Key: "test", Name: "测试", Root: root}, out, nil, opt)
 	if err != nil {
 		t.Fatal(err)
@@ -48,10 +48,10 @@ func TestBuildFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(raw)
-	if !strings.HasPrefix(s, "window.__PVC_INDEX__=") || !strings.HasSuffix(s, ";") {
+	if !strings.HasPrefix(s, "window.__MAD_INDEX__=") || !strings.HasSuffix(s, ";") {
 		t.Fatal("index.js wrapper shape wrong")
 	}
-	payload := strings.TrimSuffix(strings.TrimPrefix(s, "window.__PVC_INDEX__="), ";")
+	payload := strings.TrimSuffix(strings.TrimPrefix(s, "window.__MAD_INDEX__="), ";")
 	var idx struct {
 		Protocol int `json:"protocol"`
 		Count    int `json:"count"`
@@ -206,5 +206,94 @@ func TestIncrementalSkip(t *testing.T) {
 	}
 	if st3.ShardsSkipped != st3.Shards-1 {
 		t.Errorf("want exactly 1 dirty shard, skipped=%d/%d", st3.ShardsSkipped, st3.Shards)
+	}
+}
+
+func TestCacheVersionInvalidationRewritesShards(t *testing.T) {
+	root := t.TempDir()
+	if _, err := fixture.Generate(root, fixture.Options{Files: 60, HTML: 2, Seed: 23}); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	src := config.Source{Key: "t", Root: root}
+	if _, err := BuildSource(src, out, nil, Options{HTML: true}); err != nil {
+		t.Fatal(err)
+	}
+	// 伪造旧版本缓存（模拟协议/产物格式升级前留下的磁盘状态）
+	for _, name := range []string{"cache.json", "cache-docs.json"} {
+		p := filepath.Join(out, name)
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		m["v"] = 1
+		b, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st, err := BuildSource(src, out, nil, Options{HTML: true, NoAsOf: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.ShardsSkipped != 0 || st.FastPath {
+		t.Errorf("旧版缓存未强制全量重写：skipped=%d fast=%v", st.ShardsSkipped, st.FastPath)
+	}
+	entries, err := os.ReadDir(filepath.Join(out, "pages"))
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("shards missing: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(out, "pages", entries[0].Name()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "window.__MAD_SHARDS__") {
+		t.Error("分片未按当前协议全局量重写")
+	}
+}
+
+func TestOrphanShardCleanup(t *testing.T) {
+	root := t.TempDir()
+	if _, err := fixture.Generate(root, fixture.Options{Files: 40, Seed: 17}); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	src := config.Source{Key: "t", Root: root}
+	if _, err := BuildSource(src, out, nil, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	stray := filepath.Join(out, "pages", "stray__ghost.js")
+	if err := os.WriteFile(stray, []byte("window.__PVC_SHARDS__={};"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// 新增文件触发慢路径（快路径零变更不清理，也不会有新孤儿）
+	if err := os.WriteFile(filepath.Join(root, "新页.md"), []byte("# 新页\n\n触发重建\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := BuildSource(src, out, nil, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stray); !os.IsNotExist(err) {
+		t.Errorf("孤儿分片未清理: %v", err)
+	}
+	if st.ShardsRemoved < 1 {
+		t.Errorf("ShardsRemoved = %d", st.ShardsRemoved)
+	}
+	entries, err := os.ReadDir(filepath.Join(out, "pages"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".tmp-") {
+			t.Errorf("残留临时文件: %s", e.Name())
+		}
 	}
 }

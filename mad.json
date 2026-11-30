@@ -1,0 +1,50 @@
+{
+  "protocol": 1,
+  "active": "学",
+  "sources": [
+    {
+      "key": "产",
+      "name": "产业",
+      "root": "~/Documents/GitHub/allengaller/mad-ai/console"
+    },
+    {
+      "key": "学",
+      "name": "学习",
+      "root": "~/Documents/GitHub/allengaller/mad-ai/wiki"
+    },
+    {
+      "key": "研",
+      "name": "研究",
+      "root": "~/Documents/GitHub/allengaller/mad-ai/wiki/20_论文精读"
+    },
+    {
+      "key": "禅",
+      "name": "禅学",
+      "root": "~/Documents/GitHub/zenx-global/zenx-database/content"
+    }
+  ],
+  "build": {
+    "outDir": "mad-data",
+    "shardMaxBytes": 4194304,
+    "excludeDirs": [
+      ".git",
+      ".obsidian",
+      "node_modules",
+      "mad-data",
+      ".code-up",
+      "site",
+      "buffer",
+      "aihot-mirror",
+      "docs",
+      "tools",
+      "_book"
+    ]
+  },
+  "content": {
+    "html": "iframe",
+    "allowScripts": true
+  },
+  "search": {
+    "topK": 20
+  }
+}

@@ -19,10 +19,10 @@ if (!dataDir || !goldenPath) {
 globalThis.window = {};
 require(path.join(dataDir, 'index.js'));
 require(path.join(dataDir, 'inverted.js'));
-const index = globalThis.window.__PVC_INDEX__;
-const inverted = globalThis.window.__PVC_INVERTED__;
+const index = globalThis.window.__MAD_INDEX__;
+const inverted = globalThis.window.__MAD_INVERTED__;
 if (!index || !inverted) {
-  console.error('产物缺失：先运行 pvc build / fixture 构建');
+  console.error('产物缺失：先运行 mad build / fixture 构建');
   process.exit(2);
 }
 const golden = JSON.parse(readFileSync(goldenPath, 'utf8'));

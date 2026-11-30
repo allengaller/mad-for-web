@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>pvc · Personal Vibe Cognition</title>
+  <title>mad · My Apex Destination</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./tokens.css">
   <link rel="stylesheet" href="./styles.css">
@@ -12,19 +12,20 @@
 <body>
   <a class="skip" href="#main">跳到内容</a>
   <header class="topbar">
-    <span class="brand">PVC <span class="dim">Personal Vibe Cognition</span></span>
+    <span class="brand">MAD <span class="dim">My Apex Destination</span></span>
     <form id="q-form" role="search">
       <input id="q" type="search" placeholder="检索（/ 聚焦）…" autocomplete="off" aria-label="检索">
     </form>
     <div id="tabs" class="tabs" role="tablist" aria-label="源"></div>
-    <button id="fsa-btn" type="button" class="btn" hidden title="浏览器直接打开本地目录（免索引）">📁 本地目录</button>
+    <button id="fsa-btn" type="button" class="btn" hidden title="浏览器直接打开本地目录（免索引）"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>本地目录</button>
   </header>
   <div class="layout">
     <aside class="side">
       <p class="group">章节</p>
-      <nav id="tree-nav" aria-label="章节树"></nav>
+      <nav id="tree-nav" role="tree" aria-label="章节树"></nav>
+      <div id="tree-clear"></div>
     </aside>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <p class="statusbar" id="statusbar" aria-live="polite"></p>
       <section id="results">
         <table class="results">
@@ -35,11 +36,23 @@
       <section id="reader" hidden aria-label="阅读视图">
         <div class="reader-actions">
           <button type="button" id="r-back" class="btn">返回结果（Esc）</button>
+          <button type="button" id="toc-show" class="btn" title="显示文章目录" aria-controls="toc" aria-expanded="false">目录</button>
           <span id="r-crumb" class="crumb"></span>
           <span class="r-tools" id="r-tools"></span>
         </div>
-        <h1 id="r-title"></h1>
-        <div id="r-body" class="r-body"></div>
+        <div class="reader-layout">
+          <aside id="toc" class="toc" aria-label="文章目录">
+            <div class="toc-head">
+              <span class="toc-title">目录</span>
+              <button type="button" id="toc-hide" class="toc-toggle" title="收起目录" aria-controls="toc" aria-expanded="true">‹</button>
+            </div>
+            <nav id="toc-nav"></nav>
+          </aside>
+          <div class="reader-doc">
+            <h1 id="r-title"></h1>
+            <div id="r-body" class="r-body"></div>
+          </div>
+        </div>
       </section>
     </main>
   </div>

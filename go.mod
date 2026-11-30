@@ -1,3 +1,3 @@
-module github.com/allengaller/pvc-core
+module github.com/allengaller/mad-for-web
 
 go 1.25

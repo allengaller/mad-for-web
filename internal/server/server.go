@@ -6,20 +6,22 @@ package server
 
 import (
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
 	"time"
 
-	pvcwebfs "github.com/allengaller/pvc-core"
-	"github.com/allengaller/pvc-core/internal/config"
-	"github.com/allengaller/pvc-core/internal/indexer"
+	madwebfs "github.com/allengaller/mad-for-web"
+	"github.com/allengaller/mad-for-web/internal/config"
+	"github.com/allengaller/mad-for-web/internal/indexer"
 )
 
 // Options control one serve session.
@@ -29,6 +31,7 @@ type Options struct {
 	Watch    bool   // 轮询增量重建 + SSE 自动刷新浏览器（默认开）
 	TempRoot string // 非空 = 零构建直读该目录（临时 key「临时」）；空 = 服务配置源
 	Source   string // 仅服务/构建指定源 key（TempRoot 为空时生效）
+	Strict   bool   // 任一源不可用即失败（默认警告跳过）
 }
 
 // Serve builds (temp or configured) and blocks serving until interrupted.
@@ -40,16 +43,15 @@ func Serve(cfg config.Config, opt Options) error {
 	if err != nil {
 		return err
 	}
-	var br *broker
+	// /events 恒注册：reader 在线模式无条件连 EventSource，-no-watch 下不注册会 404 刷 console；
+	// 关 watch 只是不跑 watchLoop（通道在线、永不推送），语义即「无变更通知」。
+	br := newBroker()
 	if opt.Watch {
-		br = newBroker()
 		go watchLoop(sources, dataRoot, cfg.Build.ExcludeDirs,
 			cfg.Build.ShardMaxBytes, cfg.Content.HTML != "off", br)
 	}
 	mux := handler.(*http.ServeMux)
-	if br != nil {
-		mux.HandleFunc("/events", sseHandler(br))
-	}
+	mux.HandleFunc("/events", sseHandler(br))
 	ln, err := net.Listen("tcp", opt.Addr)
 	if err != nil {
 		return err
@@ -59,7 +61,7 @@ func Serve(cfg config.Config, opt Options) error {
 	if opt.Watch {
 		watchNote = " · watch 开"
 	}
-	fmt.Printf("✓ pvc serve → %s（%d 个源%s · Ctrl-C 退出）\n", url, len(sources), watchNote)
+	fmt.Printf("✓ mad serve → %s（%d 个源%s · Ctrl-C 退出）\n", url, len(sources), watchNote)
 	if opt.Open {
 		openBrowser(url)
 	}
@@ -72,7 +74,7 @@ func Handler(cfg config.Config, opt Options) (http.Handler, []config.Source, str
 	var dataRoot string
 	sources := cfg.Sources
 	if opt.TempRoot != "" {
-		tmp, err := os.MkdirTemp("", "pvc-serve-*")
+		tmp, err := os.MkdirTemp("", "mad-serve-*")
 		if err != nil {
 			return nil, nil, "", err
 		}
@@ -95,6 +97,7 @@ func Handler(cfg config.Config, opt Options) (http.Handler, []config.Source, str
 			HTML: cfg.Content.HTML != "off", NoAsOf: false,
 			Exclude: cfg.Build.ExcludeDirs, ShardMaxBytes: cfg.Build.ShardMaxBytes,
 		}
+		kept := cfg.Sources
 		if opt.Source != "" {
 			var one []config.Source
 			for _, s := range cfg.Sources {
@@ -105,20 +108,65 @@ func Handler(cfg config.Config, opt Options) (http.Handler, []config.Source, str
 			if len(one) == 0 {
 				return nil, nil, "", fmt.Errorf("未注册源：%s", opt.Source)
 			}
-			sub := cfg
-			sub.Sources = one
-			if _, err := indexer.BuildAll(sub, buildOpt); err != nil {
-				return nil, nil, "", err
+			kept = one
+		}
+		// 默认降级：单源不可用只告警跳过，--strict 恢复 fail-fast。
+		// 过滤后的 kept 同时驱动构建、manifest、/src 白名单与 watch。
+		if opt.Strict {
+			for _, s := range kept {
+				if fi, err := os.Stat(config.ExpandTilde(s.Root)); err != nil || !fi.IsDir() {
+					return nil, nil, "", fmt.Errorf("源 %s 不可用（%s）", s.Key, s.Root)
+				}
 			}
-			sources = one
-		} else if _, err := indexer.BuildAll(cfg, buildOpt); err != nil {
+		} else {
+			avail := make([]config.Source, 0, len(kept))
+			for _, s := range kept {
+				if fi, err := os.Stat(config.ExpandTilde(s.Root)); err != nil || !fi.IsDir() {
+					if opt.Source != "" {
+						return nil, nil, "", fmt.Errorf("源 %s 不可用（%s）", s.Key, s.Root)
+					}
+					fmt.Fprintf(os.Stderr, "⚠ 源 %s 不可用（%s），已跳过\n", s.Key, s.Root)
+					continue
+				}
+				avail = append(avail, s)
+			}
+			if len(avail) == 0 {
+				return nil, nil, "", fmt.Errorf("所有源均不可用，请检查 mad.json 路径")
+			}
+			kept = avail
+		}
+		sub := cfg
+		sub.Sources = kept
+		activeOK := false
+		for _, s := range kept {
+			if s.Key == sub.Active {
+				activeOK = true
+				break
+			}
+		}
+		if !activeOK {
+			sub.Active = kept[0].Key
+		}
+		if _, err := indexer.BuildAll(sub, buildOpt); err != nil {
 			return nil, nil, "", err
 		}
+		sources = kept
 		dataRoot = cfg.Build.OutDir
 	}
 
-	// /src/<key>/<rel> 允许清单：仅索引过的 md/html（防任意文件读取）
+	// /src/<key>/<rel> 允许清单，两阶段（防任意文件读取，同时满足 B 轨「原样服务」）：
+	//  1) md/html 全放行；html 所在目录登记为「应用目录」
+	//  2) 应用目录及其子目录里的静态资源（css/js/图片/字体）放行——SPA 壳要带样式脚本才能跑；
+	//     无 html 的目录仍只放行 md/html（.env/.py/.sh 等一律 404）。
 	allow := map[string]string{}
+	htmlDirs := map[string]bool{}
+	type assetCand struct{ src, key, abs, dir string }
+	var assets []assetCand
+	assetExt := map[string]bool{
+		".css": true, ".js": true, ".mjs": true, ".json": true, ".map": true,
+		".svg": true, ".png": true, ".jpg": true, ".jpeg": true, ".webp": true,
+		".gif": true, ".ico": true, ".woff": true, ".woff2": true, ".ttf": true, ".otf": true,
+	}
 	for _, s := range sources {
 		filepath.WalkDir(s.Root, func(p string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
@@ -131,19 +179,42 @@ func Handler(cfg config.Config, opt Options) (http.Handler, []config.Source, str
 				return nil
 			}
 			ext := strings.ToLower(filepath.Ext(d.Name()))
-			if ext != ".md" && ext != ".html" {
-				return nil
-			}
 			rel, err := filepath.Rel(s.Root, p)
 			if err != nil {
 				return err
 			}
-			allow[s.Key+"/"+rel] = p
+			rel = filepath.ToSlash(rel)
+			key := s.Key + "/" + rel
+			switch {
+			case ext == ".md" || ext == ".html":
+				allow[key] = p
+				if ext == ".html" {
+					htmlDirs[s.Key+"/"+path.Dir(rel)] = true
+				}
+			case assetExt[ext]:
+				assets = append(assets, assetCand{src: s.Key, key: key, abs: p, dir: path.Dir(rel)})
+			}
 			return nil
 		})
 	}
+	for _, a := range assets {
+		for dir := a.dir; ; {
+			if htmlDirs[a.src+"/"+dir] {
+				allow[a.key] = a.abs
+				break
+			}
+			if dir == "." || dir == "" {
+				break
+			}
+			next := path.Dir(dir)
+			if next == dir {
+				break
+			}
+			dir = next
+		}
+	}
 
-	sub, err := fs.Sub(pvcwebfs.FS, "web")
+	sub, err := fs.Sub(madwebfs.FS, "web")
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -157,7 +228,20 @@ func Handler(cfg config.Config, opt Options) (http.Handler, []config.Source, str
 			http.Error(w, "not indexed", http.StatusNotFound)
 			return
 		}
-		http.ServeFile(w, r, abs)
+		// ServeContent 而非 ServeFile：后者对以 /index.html 结尾的路径做 301 → 目录，
+		// 目录不在白名单 → B 轨 index.html 记录全部 "not indexed" 白屏（R-07）
+		f, err := os.Open(abs)
+		if err != nil {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		defer f.Close()
+		st, err := f.Stat()
+		if err != nil || st.IsDir() {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		http.ServeContent(w, r, filepath.Base(abs), st.ModTime(), f)
 	})
 	return mux, sources, dataRoot, nil
 }
@@ -167,13 +251,21 @@ func Handler(cfg config.Config, opt Options) (http.Handler, []config.Source, str
 // pollOnce runs one incremental pass over every source; reports whether any
 // source's contentHash changed (first pass only seeds the baseline).
 func pollOnce(sources []config.Source, dataRoot string, exclude []string,
-	shardMax int64, html bool, last map[string]string) bool {
+	shardMax int64, html bool, last map[string]string, warns map[string]string, warn io.Writer) bool {
 	changed := false
 	for _, s := range sources {
 		st, err := indexer.BuildSource(s, filepath.Join(dataRoot, s.Key), exclude,
 			indexer.Options{HTML: html, NoAsOf: true, Exclude: exclude, ShardMaxBytes: shardMax})
 		if err != nil {
+			if warns[s.Key] != err.Error() {
+				fmt.Fprintf(warn, "⚠ watch: 源 %s 重建失败，继续重试: %v\n", s.Key, err)
+				warns[s.Key] = err.Error()
+			}
 			continue
+		}
+		if warns[s.Key] != "" {
+			fmt.Fprintf(warn, "✓ watch: 源 %s 已恢复\n", s.Key)
+			delete(warns, s.Key)
 		}
 		if last[s.Key] != "" && st.ContentHash != last[s.Key] {
 			changed = true
@@ -186,11 +278,12 @@ func pollOnce(sources []config.Source, dataRoot string, exclude []string,
 func watchLoop(sources []config.Source, dataRoot string, exclude []string,
 	shardMax int64, html bool, br *broker) {
 	last := map[string]string{}
-	pollOnce(sources, dataRoot, exclude, shardMax, html, last) // 播种基线
+	warns := map[string]string{}
+	pollOnce(sources, dataRoot, exclude, shardMax, html, last, warns, os.Stderr) // 播种基线
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	for range ticker.C {
-		if pollOnce(sources, dataRoot, exclude, shardMax, html, last) {
+		if pollOnce(sources, dataRoot, exclude, shardMax, html, last, warns, os.Stderr) {
 			br.pub("reload")
 		}
 	}
@@ -268,7 +361,7 @@ func containsAny(name string, list []string) bool {
 }
 
 func openBrowser(url string) {
-	if os.Getenv("PVC_NO_OPEN") == "1" {
+	if os.Getenv("MAD_NO_OPEN") == "1" {
 		return
 	}
 	var cmd *exec.Cmd

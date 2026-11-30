@@ -5,7 +5,8 @@ import (
 	"os"
 )
 
-const cacheVersion = 1
+// 产物格式/协议全局量变化时必须 +1，强制全量重写（v2: __PVC_* → __MAD_*）
+const cacheVersion = 2
 
 type fileMeta struct {
 	Size int64  `json:"s"`
@@ -17,7 +18,7 @@ type shardMeta struct {
 	Files map[string]fileMeta `json:"files"`
 }
 
-// buildCache is the incremental meta state (pvc-data/<src>/cache.json).
+// buildCache is the incremental meta state (mad-data/<src>/cache.json).
 // Deliberately small: the zero-changed fast path loads ONLY this file.
 type buildCache struct {
 	Version    int                  `json:"v"`
@@ -55,7 +56,7 @@ func saveCache(path string, c *buildCache) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, raw, 0o644)
+	return writeFileAtomic(path, raw)
 }
 
 func loadDocs(path string) (*docsCache, bool) {
@@ -76,5 +77,5 @@ func saveDocs(path string, d *docsCache) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, raw, 0o644)
+	return writeFileAtomic(path, raw)
 }

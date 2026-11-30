@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/allengaller/pvc-core/internal/config"
-	"github.com/allengaller/pvc-core/internal/fixture"
+	"github.com/allengaller/mad-for-web/internal/config"
+	"github.com/allengaller/mad-for-web/internal/fixture"
 )
 
 type goldenFile struct {
@@ -35,7 +35,7 @@ func buildContractCorpus(t *testing.T) (root, dataDir, goldenPath, repoRoot stri
 	if _, err := fixture.Generate(root, fixture.Options{Files: 3500, HTML: 12, Dirty: true}); err != nil {
 		t.Fatal(err)
 	}
-	dataDir = filepath.Join(t.TempDir(), "pvc-data", "bench")
+	dataDir = filepath.Join(t.TempDir(), "mad-data", "bench")
 	st, err := BuildSource(config.Source{Key: "bench", Name: "基准", Root: root}, dataDir, nil, Options{HTML: true})
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +81,7 @@ func TestSearchContract(t *testing.T) {
 	g.Corpus.Files = 3515
 	g.Corpus.Seed = 42
 
-	if os.Getenv("PVC_UPDATE_GOLDEN") == "1" {
+	if os.Getenv("MAD_UPDATE_GOLDEN") == "1" {
 		if err := os.MkdirAll(filepath.Dir(goldenPath), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +94,7 @@ func TestSearchContract(t *testing.T) {
 	}
 	rawGolden, err := os.ReadFile(goldenPath)
 	if err != nil {
-		t.Fatalf("golden 不存在（先 PVC_UPDATE_GOLDEN=1 go test 生成）: %v", err)
+		t.Fatalf("golden 不存在（先 MAD_UPDATE_GOLDEN=1 go test 生成）: %v", err)
 	}
 	var want goldenFile
 	if err := json.Unmarshal(rawGolden, &want); err != nil {

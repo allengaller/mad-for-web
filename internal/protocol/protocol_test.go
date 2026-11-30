@@ -2,6 +2,9 @@ package protocol
 
 import (
 	"encoding/json"
+	"os"
+	"regexp"
+	"strconv"
 	"testing"
 )
 
@@ -49,5 +52,24 @@ func TestTreeAndSourcesSnapshot(t *testing.T) {
 	want = `{"protocol":1,"active":"学","sources":[{"key":"学","name":"学习","count":3400}]}`
 	if string(got) != want {
 		t.Errorf("sources drift: %s", got)
+	}
+}
+
+// Go 与 reader 的协议常量必须同步修改（DESIGN §9.2 握手）
+func TestReaderProtocolConstantInSync(t *testing.T) {
+	raw, err := os.ReadFile("../../web/app.js")
+	if err != nil {
+		t.Fatalf("读取 web/app.js: %v", err)
+	}
+	m := regexp.MustCompile(`PROTOCOL\s*=\s*(\d+)`).FindSubmatch(raw)
+	if m == nil {
+		t.Fatal("web/app.js 未找到 PROTOCOL 常量")
+	}
+	n, err := strconv.Atoi(string(m[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != Version {
+		t.Fatalf("web/app.js PROTOCOL=%d ≠ protocol.Version=%d（改协议必须两处同步）", n, Version)
 	}
 }

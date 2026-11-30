@@ -2,9 +2,9 @@ version: 2
 
 # goreleaser：三平台二进制 + checksums（semver tag 触发，GitHub Releases）
 builds:
-  - id: pvc
-    main: ./cmd/pvc
-    binary: pvc
+  - id: mad
+    main: ./cmd/mad
+    binary: mad
     env:
       - CGO_ENABLED=0
     goos: [darwin, linux, windows]
@@ -13,10 +13,10 @@ builds:
       - -s -w
 
 archives:
-  - id: pvc
+  - id: mad
     formats: [tar.gz]
     name_template: >-
-      pvc_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+      mad_{{ .Version }}_{{ .Os }}_{{ .Arch }}
     format_overrides:
       - goos: windows
         formats: [zip]

@@ -1,16 +1,21 @@
-/* pvc-core reader tokens — 暗色企业风（portal 生产版血统），零依赖 */
+/* mad-for-web reader tokens — 浅色高对比（白底黑字），零依赖。
+ * 分级依据 craft/accessibility-baseline（WCAG 2.2 AA）：
+ *   ink 15:1 · ink-2 11:1 · muted 6.6:1 · 控件边框 rule-strong 3.2:1 · accent 文字 5:1
+ * 规范防眩光：底不用纯 #fff、字不用纯 #000。 */
 :root {
-  --paper: #16181d;
-  --paper-2: #1b1e24;
-  --paper-3: #23262e;
-  --ink: #e8eaee;
-  --ink-2: #b8bcc6;
-  --muted: #8a8f9b;
-  --rule: #2a2e37;
-  --accent: #d9a441;
-  --accent-ink: #201a0d;
-  --ok: #7fb069;
-  --bad: #d96c6c;
+  --paper: #fafafa;
+  --paper-2: #f1f3f5;
+  --paper-3: #e9ecef;
+  --ink: #111111;
+  --ink-2: #343a40;
+  --muted: #565d68;
+  --rule: #d0d5db;          /* 结构分隔线（表格行、标题下划线——装饰性） */
+  --rule-strong: #878e98;   /* 控件边框（输入/按钮/标签/iframe——须 ≥3:1） */
+  --accent: #d9a441;        /* 品牌填充（激活标签 pill、hover 装饰） */
+  --accent-text: #926400;   /* accent 文字级用法（链接、焦点环——须 ≥4.5:1） */
+  --accent-ink: #201a0d;    /* accent 填充上的文字（7.6:1） */
+  --ok: #1a7f37;
+  --bad: #cf222e;
   --radius: 10px;
   --radius-sm: 6px;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
