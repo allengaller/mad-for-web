@@ -54,10 +54,37 @@ jobs:
 
       # reader 语法冒烟：node --check（无构建链是设计红线，仅做语法与结构校验）
       - name: JS 语法检查
-        run: node --check app.js
+        run: |
+          node --check app.js
+          for f in ../scripts/*.mjs; do node --check "$f"; done
 
       - name: vendor 完整性
         run: |
           test -f vendor/markdown-it.min.js
           test -f vendor/sha256.txt
-          echo "sha256:"; shasum -a 256 vendor/markdown-it.min.js
+          (cd vendor && shasum -a 256 -c sha256.txt)
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # 依赖安装先于测试执行（ai-guru ci.yml 教训）。
+      # mad-data/ 与 mad-ai 语料不入库 → MAD_E2E_SKIP_REAL 只跑自包含 fixture 子集
+      # （空源 CLI/分片降级/重名 wikilink/watch 闭环/html-off 构建/index.html 与静态资源）；
+      # 真实语料全量 26 例（R/UI/EDGE/MODE/PERF）在本地跑，见 docs/TESTPLAN.md。
+      - name: 安装 playwright-core
+        run: npm install -g playwright-core
+
+      - name: E2E 集测（fixture 子集）
+        env:
+          MAD_E2E_SKIP_REAL: '1'
+        run: node scripts/e2e.mjs
