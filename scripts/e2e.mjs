@@ -439,6 +439,15 @@ test('mad e2e（TESTPLAN §3/§4）', async t => {
     await page.locator('tr.hit').first().click();
     await waitSel(page, '#r-body h1');
     assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'main', '焦点应在 main');
+    // 文章目录（TOC）：空态与链接数严格一致；有目录时 scroll-spy 恰高亮一条
+    const toc = await page.evaluate(() => ({
+      links: document.querySelectorAll('#toc-nav a').length,
+      empty: document.getElementById('reader').classList.contains('toc-empty'),
+    }));
+    assert.equal(toc.links === 0, toc.empty, `TOC 空态应与链接数一致: ${JSON.stringify(toc)}`);
+    if (toc.links > 1) {
+      assert.equal(await page.locator('#toc-nav a.active').count(), 1, '滚动高亮应恰有一条');
+    }
     noErrors(errors);
     await page.close();
   });
