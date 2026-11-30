@@ -12,7 +12,7 @@
     return p.indexOf('/app/') >= 0 ? '../' : 'data/';
   })();
   var ONLINE = location.protocol !== 'file:';
-  var PROTOCOL = 1; // reader 支持的数据协议（DESIGN §3/§9.2；与 Go protocol 同步，改必两处）
+  var PROTOCOL = 2; // reader 支持的数据协议（DESIGN §3/§9.2；与 Go protocol 同步，改必两处）
 
   var sources = null;   // window.__MAD_SOURCES__
   var index = null;     // window.__MAD_INDEX__（当前源）
@@ -72,12 +72,17 @@
   }
 
   var curKey = null;
+  var lastSrcKey = null; // 上一轮 apply 渲染的源；用于「切源才自动打开 entry」
   function sourceByKey(key) {
     if (!sources || !sources.sources) return null;
     for (var i = 0; i < sources.sources.length; i++) {
       if (sources.sources[i].key === key) return sources.sources[i];
     }
     return null;
+  }
+  function sourceEntry(key) {
+    var it = sourceByKey(key);
+    return it && it.entry ? it.entry : '';
   }
   function desiredKey() {
     return (state.src && sourceByKey(state.src) ? state.src : null) ||
@@ -460,18 +465,18 @@
       label = (label || target).trim();
       var rp = resolveWiki(target);
       if (rp) {
-        return '<a class="wl" href="#read=' + encodeURIComponent(rp) + '">' + esc(label) + '</a>';
+        return '<a class="wl" href="#' + (curKey ? 'src=' + encodeURIComponent(curKey) + '&' : '') + 'read=' + encodeURIComponent(rp) + '">' + esc(label) + '</a>';
       }
       return '<span class="wikilink-miss" title="未解析：' + esc(target) + '">' + esc(label) + '</span>';
     });
     t = t.replace(/(?<!!)\[([^\]]+)\]\(([^)\s]+)\)/g, function (_, label, target) {
       if (/^(https?:|mailto:|#)/.test(target)) return _;
       var clean = target.split('#')[0];
-      if (!clean || !/\.md$/i.test(clean)) return _;
+      if (!clean || !/\.(md|html)$/i.test(clean)) return _;
       var abs = normPath(pageDir ? pageDir + '/' + clean : clean);
       var rp = resolveWiki(abs);
       if (rp) {
-        return '<a href="#read=' + encodeURIComponent(rp) + '">' + esc(label) + '</a>';
+        return '<a href="#' + (curKey ? 'src=' + encodeURIComponent(curKey) + '&' : '') + 'read=' + encodeURIComponent(rp) + '">' + esc(label) + '</a>';
       }
       return _;
     });
@@ -744,6 +749,7 @@
     inverted = null;
     resetPathCaches();
     curKey = null;
+    lastSrcKey = null;
     state.src = ''; state.read = '';
     renderTabs(); renderTree();
     setReader(false);
@@ -780,7 +786,7 @@
   function apply() {
     state = { q: '', p: '', read: '', src: '', sel: 0 };
     var h = parseHash();
-    state.q = h.q; state.p = h.p; state.read = h.read; state.src = h.src;
+    state.q = h.q; state.p = h.p; state.read = h.read; state.src = h.src || curKey || '';
     if (!document.activeElement || document.activeElement.id !== 'q') $('q').value = state.q;
     if (fsa) { // FSA 模式：数据已在内存，直渲染
       renderTabs(); renderTree();
@@ -807,7 +813,17 @@
           $('results-body').innerHTML = '';
           return;
         }
+        var switched = curKey !== lastSrcKey;
+        lastSrcKey = curKey;
         if (state.read) { openRead(state.read); renderResults(); return; }
+        // 切源且未指定检索/章节时，落在源的默认打开页（entry）；返回结果不受影响
+        var entry = sourceEntry(curKey);
+        if (switched && entry && !state.q && !state.p) {
+          state.read = entry;
+          openRead(entry);
+          renderResults();
+          return;
+        }
         setReader(false);
         renderResults();
       });
@@ -878,8 +894,9 @@
       }
       var tab = e.target.closest ? e.target.closest('.tab[data-key]') : null;
       if (tab) {
-        state.src = tab.getAttribute('data-key'); // 写 hash = 深链可分享（§2.4）
-        state.read = '';
+        var tabKey = tab.getAttribute('data-key');
+        state.src = tabKey; // 写 hash = 深链可分享（§2.4）
+        state.read = sourceEntry(tabKey);
         setReader(false);
         commit();
         focusMain();
