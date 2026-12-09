@@ -283,6 +283,8 @@ main:focus { outline: none; } /* 程序化聚焦滚动主区：反馈由内容�
 .r-pager .next:only-child { text-align: left; }
 
 /* 原生 HTML 页 */
+.r-body.has-frame { max-width: none; }
+body.page-track main { max-width: none; }
 .r-frame {
   width: 100%; height: min(78vh, 900px);
   border: 1px solid var(--rule-strong); border-radius: var(--radius); background: #fff;

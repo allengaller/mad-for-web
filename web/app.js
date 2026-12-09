@@ -640,6 +640,8 @@
       $('r-body').innerHTML = '';
       $('r-tools').innerHTML = '';
       if (!rec) { $('r-body').innerHTML = '<p class="r-note">该路径不在索引中。</p>'; return; }
+      $('r-body').classList.toggle('has-frame', rec.k === 'page');
+      document.body.classList.toggle('page-track', rec.k === 'page');
       var pageDir = path.indexOf('/') >= 0 ? path.slice(0, path.lastIndexOf('/')) : '';
       if (rec.k === 'page') {
         var url = fileURL(info, path);
@@ -682,6 +684,8 @@
     $('r-body').innerHTML = '';
     $('r-tools').innerHTML = '';
     if (!rec) { $('r-body').innerHTML = '<p class="r-note">该路径不在索引中。</p>'; return; }
+    $('r-body').classList.toggle('has-frame', rec.k === 'page');
+    document.body.classList.toggle('page-track', rec.k === 'page');
     var pageDir = path.indexOf('/') >= 0 ? path.slice(0, path.lastIndexOf('/')) : '';
     if (rec.k === 'page') {
       if (!fsa.blobs[path]) fsa.blobs[path] = URL.createObjectURL(fsa.files[path]);
@@ -706,6 +710,7 @@
     $('results').hidden = on;
     $('statusbar').hidden = on;
     document.body.classList.toggle('reading', !!on);
+    if (!on) document.body.classList.remove('page-track');
     updateProgress();
   }
 
