@@ -3,29 +3,89 @@
  *   ink 15:1 · ink-2 11:1 · muted 6.6:1 · 控件边框 rule-strong 3.2:1 · accent 文字 5:1
  * 规范防眩光：底不用纯 #fff、字不用纯 #000。 */
 :root {
+  color-scheme: light;
+
+  /* 面 */
   --paper: #fafafa;
   --paper-2: #f1f3f5;
   --paper-3: #e9ecef;
+
+  /* 墨 */
   --ink: #111111;
   --ink-2: #343a40;
   --muted: #565d68;
   --rule: #d0d5db;          /* 结构分隔线（表格行、标题下划线——装饰性） */
   --rule-strong: #878e98;   /* 控件边框（输入/按钮/标签/iframe——须 ≥3:1） */
-  --accent: #d9a441;        /* 品牌填充（激活标签 pill、hover 装饰） */
+
+  /* 标 */
+  --accent: #d9a441;        /* 品牌填充（激活标签 pill、阅读进度） */
   --accent-text: #926400;   /* accent 文字级用法（链接、焦点环——须 ≥4.5:1） */
   --accent-ink: #201a0d;    /* accent 填充上的文字（7.6:1） */
   --ok: #1a7f37;
   --bad: #cf222e;
+
+  /* 形 */
   --radius: 10px;
   --radius-sm: 6px;
+
+  /* 字 */
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --text-2xs: 11px;         /* 元信息 / 计数 */
+  --text-xs: 12px;          /* 标签 / 面包屑 */
+  --text-sm: 13px;          /* 控件 / 辅助说明 */
+  --text-base: 15px;        /* UI 基准 */
+  --text-read: 17px;        /* 正文阅读 */
+  --text-lg: 20px;
+  --text-xl: 24px;
+  --text-2xl: 28px;
+
+  /* 阅读 */
+  --leading-read: 1.8;
+  --measure: 72ch;
+
+  /* 间距 */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
 }
+
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: var(--paper); color: var(--ink); font: 14px/1.6 var(--sans); }
+html, body {
+  margin: 0; padding: 0;
+  background: var(--paper); color: var(--ink);
+  font-family: var(--sans); font-size: var(--text-base); line-height: 1.6;
+}
+::selection { background: rgba(217, 164, 65, .28); color: var(--ink); }
 a { color: var(--ink); }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 input { font: inherit; }
-code { font-family: var(--mono); font-size: .92em; background: var(--paper-3); padding: 1px 5px; border-radius: 4px; }
+code {
+  font-family: var(--mono); font-size: .9em;
+  background: var(--paper-3); padding: 1.5px 5px; border-radius: 4px;
+}
+:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; border-radius: 2px; }
 .skip { position: absolute; left: -9999px; }
-.skip:focus { left: 8px; top: 8px; background: var(--paper-3); padding: 6px 10px; border-radius: var(--radius-sm); }
+.skip:focus {
+  left: 8px; top: 8px; z-index: 20;
+  background: var(--paper-3); padding: 6px 10px; border-radius: var(--radius-sm);
+}
+
+/* 滚动条：细、安静，但留出可抓握的轨道 */
+html { scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; }
+.side, .toc, pre, .table-wrap { scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb {
+  background: var(--rule); border-radius: 999px;
+  border: 3px solid var(--paper); background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--rule-strong); background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; scroll-behavior: auto !important; }
+}

@@ -1,5 +1,6 @@
-# mad-for-web 设计与选型 v0.7
+# mad-for-web 设计与选型 v0.8
 
+> v0.8（2026-12-09）：**阅读体验修订**——正文 17px/1.8、72ch 阅读列，标题/表格/代码/引用块重设；首页空态、阅读进度、文末上/下篇；Mermaid 改为 vendored 10.9.8 懒加载渲染（旧标签自动补引号），错误回退源码；reader/data/src 统一 `no-store` 防止升级后读旧壳。
 > v0.7（2026-11-30）：**源默认页 entry（协议 v2，additive）**——`mad.json` 源可声明 `entry` 默认打开页，切换到该源自动打开（产 → `console/index.html`）；检索、章节与「返回结果」行为不变。
 > v0.6（2026-11-30）：**稳定性与工程化加固**——原子写、孤儿分片清理、serve 缺失源降级（`--strict` 兜底）、watch 错误上浮、协议握手补全（sources/index 双重校验 + Go↔JS 常量对拍）；文档重构为「ARCH 图册 + 本文 ADR + PLAN 台账 + TESTPLAN 唯一测试源」。
 > v0.5（2026-11-30）：**产品标识统一 pvc → mad**——MAD = My Apex Destination（我最终的目的地 / 我的巅峰归宿）；二进制 / 配置 / 数据目录 / 协议全局量（`__MAD_*`）全部更名；仓库更名 pvc-core → mad-for-web。
@@ -46,6 +47,7 @@
 | ADR-08 | watch 用 2s 轮询而非 fsnotify | M3 |
 | ADR-09 | 协议 v2 + 双重握手（sources/index + 常量对拍） | v0.1 / v0.6 / v0.7 |
 | ADR-10 | 稳定性防线：原子写 / 孤儿清理 / 缺失源降级 / watch 告警 | v0.6 |
+| ADR-11 | Mermaid 懒加载渲染：vendored 10.9.8 + 旧标签兼容修复 | v0.8 |
 
 ### ADR-01 单二进制 + embed
 
@@ -159,6 +161,18 @@
 | watch 告警 | 错误按源去重上浮 stderr，恢复时提示 | 轮询不中断、日志不刷屏 |
 
 每条防线均有回归测试（映射见 TESTPLAN §2.3）。
+
+### ADR-11 Mermaid 懒加载渲染（v0.8）
+
+**背景**：语料约 2,900 页含 Mermaid（wiki 1,572 / industry 1,174 / research 89 / book 59 / career 40），此前 reader 将图以源码块裸露，图示无法阅读。
+
+**决策**：页面出现 ```mermaid 代码块时才注入 `vendor/mermaid.min.js`（10.9.8，MIT，sha256 pin），渲染为 SVG 嵌入阅读列；失败保留源码并给出提示。
+- **按需加载**：无图页面零成本，`file://` 与离线均可渲染。
+- **兼容修复**：旧式 flowchart 标签中未加引号的 `()`/`{}` 由 reader 保守补引号（仅当标签含这些字符且非其他形状语法），不改变节点与形状语义；仍解析失败则回退源码。
+- **失败清理**：mermaid 渲染失败会注入报错图节点，reader 在回退时一并移除。
+- **缓存**：serve 对 reader 资产、`/data/`、`/src/` 统一 `Cache-Control: no-store`——升级二进制或 watch 重建后浏览器不会读旧壳/旧数据。
+
+**后果**：vendor +3.3MB（仅在含图页面加载）；`mad build` 的 `copyReader` 将 vendor 一并写入 `mad-data/app/`，双击产物同样可用。
 
 ---
 

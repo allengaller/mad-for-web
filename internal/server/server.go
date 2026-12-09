@@ -219,9 +219,9 @@ func Handler(cfg config.Config, opt Options) (http.Handler, []config.Source, str
 		return nil, nil, "", err
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServer(http.FS(sub)))
-	mux.Handle("/data/", http.StripPrefix("/data/", http.FileServer(http.Dir(dataRoot))))
-	mux.HandleFunc("/src/", func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("/", noStore(http.FileServer(http.FS(sub))))
+	mux.Handle("/data/", noStore(http.StripPrefix("/data/", http.FileServer(http.Dir(dataRoot)))))
+	mux.Handle("/src/", noStore(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rel := strings.TrimPrefix(r.URL.Path, "/src/")
 		abs, ok := allow[rel]
 		if !ok {
@@ -242,8 +242,16 @@ func Handler(cfg config.Config, opt Options) (http.Handler, []config.Source, str
 			return
 		}
 		http.ServeContent(w, r, filepath.Base(abs), st.ModTime(), f)
-	})
+	})))
 	return mux, sources, dataRoot, nil
+}
+
+// noStore keeps the embedded reader and watch-rebuilt data from being served stale.
+func noStore(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		h.ServeHTTP(w, r)
+	})
 }
 
 // ---- M3 watch：轮询增量重建 + SSE 广播（零依赖，不用 fsnotify） ----

@@ -71,7 +71,6 @@
     return sources.sources[0];
   }
 
-  var curKey = null;
   var lastSrcKey = null; // 上一轮 apply 渲染的源；用于「切源才自动打开 entry」
   function sourceByKey(key) {
     if (!sources || !sources.sources) return null;
@@ -229,6 +228,7 @@
     var el = $('tabs');
     if (fsa) {
       el.innerHTML = '<span class="tab active"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>本地目录</span>';
+      measureTopbar();
       return;
     }
     if (!sources || !sources.sources) { el.innerHTML = ''; return; }
@@ -237,10 +237,11 @@
       var it = sources.sources[i];
       h += '<button type="button" role="tab" class="tab' + (it.key === curKey ? ' active' : '') +
         '" data-key="' + esc(it.key) + '" aria-selected="' + (it.key === curKey) + '">' +
-        esc(it.key) + ' · ' + esc(it.name) +
+        (it.name && it.name !== it.key ? esc(it.key) + ' · ' + esc(it.name) : esc(it.key)) +
         (it.count ? '<span class="count">' + it.count + '</span>' : '') + '</button>';
     }
     el.innerHTML = h;
+    measureTopbar();
   }
 
   // 由索引记录的完整路径构建目录树（章节 → 子目录 → 文件）
@@ -355,6 +356,8 @@
   function renderResults() {
     var body = $('results-body');
     var bar = $('statusbar');
+    var table = document.querySelector('.results');
+    if (table) table.classList.remove('is-empty');
     if (!state.q && state.p && index) {
       // 章节浏览：无关键词也要列出该章节全部页面（Chapter.Path = Section + '/'，countChapters 同源）
       var name = chapterName();
@@ -374,7 +377,9 @@
     if (!state.q) {
       bar.textContent = fsa ? ('本地目录 · ' + index.count + ' 页 · 输入关键词开始检索（/ 聚焦）')
         : index ? ('当前源 ' + curKey + ' · ' + index.count + ' 页 · 输入关键词开始检索（/ 聚焦）') : '正在加载数据…';
-      body.innerHTML = '';
+      if (!index) { body.innerHTML = ''; return; }
+      if (table) table.classList.add('is-empty');
+      body.innerHTML = '<tr><td colspan="3">' + homeHtml() + '</td></tr>';
       return;
     }
     bar.innerHTML = '命中 <b>' + hits.length + '</b> 条' +
@@ -627,6 +632,7 @@
       var rec = null;
       for (var i = 0; i < recs.length; i++) if (recs[i].p === path) { rec = recs[i]; break; }
       setReader(true);
+      window.scrollTo(0, 0);
       clearTOC();
       $('r-crumb').textContent = readerCrumb(path);
       $('r-title').textContent = rec ? rec.t : path;
@@ -656,8 +662,9 @@
         // console 对齐：剥 frontmatter + 元信息徽章；正文首 H1 存在则隐藏独立标题
         var fm = splitFrontmatter(mdText);
         var metaHtml = applyReaderChrome(rec, path, fm.meta, fm.body);
-        $('r-body').innerHTML = metaHtml + md.render(preprocessMD(fm.body, pageDir));
+        $('r-body').innerHTML = metaHtml + md.render(preprocessMD(fm.body, pageDir)) + pagerHtml(path);
         buildTOC();
+        enhanceArticle();
       });
     });
   }
@@ -667,6 +674,7 @@
     var rec = null;
     for (var i = 0; i < recs.length; i++) if (recs[i].p === path) { rec = recs[i]; break; }
     setReader(true);
+    window.scrollTo(0, 0);
     clearTOC();
     $('r-crumb').textContent = readerCrumb(path);
     $('r-title').textContent = rec ? rec.t : path;
@@ -688,14 +696,232 @@
       return;
     }
     var metaHtml = applyReaderChrome(rec, path, (fsa.meta && fsa.meta[path]) || {}, mdText);
-    $('r-body').innerHTML = metaHtml + md.render(preprocessMD(mdText, pageDir));
+    $('r-body').innerHTML = metaHtml + md.render(preprocessMD(mdText, pageDir)) + pagerHtml(path);
     buildTOC();
+    enhanceArticle();
   }
 
   function setReader(on) {
     $('reader').hidden = !on;
     $('results').hidden = on;
     $('statusbar').hidden = on;
+    document.body.classList.toggle('reading', !!on);
+    updateProgress();
+  }
+
+  /* ---------- 阅读增强：进度 / 上下列表 / 表格滚动 / 代码复制 / Mermaid ---------- */
+  function updateProgress() {
+    var bar = document.getElementById('read-progress');
+    var reader = $('reader');
+    if (!bar || !reader) return;
+    var on = !reader.hidden;
+    bar.hidden = !on;
+    if (!on) return;
+    var span = bar.firstElementChild;
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - window.innerHeight;
+    var y = window.scrollY || doc.scrollTop || 0;
+    var p = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
+    if (span) span.style.transform = 'scaleX(' + p.toFixed(4) + ')';
+  }
+
+  function homeHtml() {
+    return '<div class="home-empty">' +
+      '<h2>开始阅读</h2>' +
+      '<p>输入关键词开始检索，或从章节树进入；所有页面已本地索引。</p>' +
+      '<ul class="home-keys">' +
+      '<li><kbd>/</kbd> 检索</li>' +
+      '<li><kbd>Enter</kbd> 打开选中结果</li>' +
+      '<li><kbd>[</kbd><kbd>]</kbd> 上一篇 / 下一篇</li>' +
+      '<li><kbd>Esc</kbd> 返回列表</li>' +
+      '</ul></div>';
+  }
+
+  function pagerHtml(path) {
+    var recs = (index && index.records) || [];
+    var i = -1;
+    for (var k = 0; k < recs.length; k++) if (recs[k].p === path) { i = k; break; }
+    if (i < 0) return '';
+    var prev = i > 0 ? recs[i - 1] : null;
+    var next = i + 1 < recs.length ? recs[i + 1] : null;
+    if (!prev && !next) return '';
+    function href(r) {
+      return '#' + (curKey ? 'src=' + encodeURIComponent(curKey) + '&' : '') + 'read=' + encodeURIComponent(r.p);
+    }
+    function item(r, dir, cls) {
+      return '<a class="' + cls + '" href="' + esc(href(r)) + '">' +
+        '<span class="dir">' + dir + '</span><span class="t">' + esc(r.t || r.p) + '</span></a>';
+    }
+    return '<nav class="r-pager" aria-label="上下篇">' +
+      (prev ? item(prev, '上一篇', 'prev') : '') +
+      (next ? item(next, '下一篇', 'next') : '') + '</nav>';
+  }
+
+  function wrapTables(root) {
+    var tables = root.querySelectorAll('table');
+    for (var i = 0; i < tables.length; i++) {
+      var t = tables[i];
+      if (t.parentNode && t.parentNode.classList && t.parentNode.classList.contains('table-wrap')) continue;
+      var w = document.createElement('div');
+      w.className = 'table-wrap';
+      t.parentNode.insertBefore(w, t);
+      w.appendChild(t);
+    }
+  }
+
+  function copyText(text, cb) {
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      return ok;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { cb(true); }, function () { cb(fallback()); });
+    } else cb(fallback());
+  }
+
+  function addCopyButtons(root) {
+    var pres = root.querySelectorAll('pre');
+    for (var i = 0; i < pres.length; i++) {
+      (function (pre) {
+        var code = pre.querySelector('code');
+        if (!code || pre.querySelector('.copy-btn')) return;
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'copy-btn';
+        btn.textContent = '复制';
+        btn.setAttribute('aria-label', '复制代码');
+        btn.addEventListener('click', function () {
+          copyText(code.textContent, function (ok) {
+            btn.textContent = ok ? '已复制' : '复制失败';
+            setTimeout(function () { btn.textContent = '复制'; }, 1200);
+          });
+        });
+        pre.appendChild(btn);
+      })(pres[i]);
+    }
+  }
+
+  var mermaidWaiters = null;
+  function loadMermaid(cb) {
+    if (window.mermaid) { cb(null); return; }
+    if (mermaidWaiters) { mermaidWaiters.push(cb); return; }
+    mermaidWaiters = [cb];
+    function flush(err) {
+      var list = mermaidWaiters; mermaidWaiters = [];
+      for (var i = 0; i < list.length; i++) list[i](err);
+    }
+    inject('vendor/mermaid.min.js', function () {
+      if (!window.mermaid) { flush('load-fail'); return; }
+      try {
+        var css = getComputedStyle(document.documentElement);
+        window.mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: 'strict',
+          theme: 'base',
+          fontFamily: css.getPropertyValue('--sans').trim() || 'sans-serif',
+          themeVariables: {
+            background: '#fafafa',
+            primaryColor: '#f1f3f5',
+            primaryTextColor: '#343a40',
+            primaryBorderColor: '#878e98',
+            secondaryColor: '#e9ecef',
+            tertiaryColor: '#fafafa',
+            lineColor: '#878e98',
+            textColor: '#343a40',
+            clusterBkg: '#f1f3f5',
+            clusterBorder: '#d0d5db',
+            edgeLabelBackground: '#fafafa',
+            noteBkgColor: '#f1f3f5',
+            noteBorderColor: '#d0d5db',
+            actorBkg: '#f1f3f5',
+            actorBorder: '#878e98',
+            actorTextColor: '#343a40',
+            signalColor: '#565d68',
+            signalTextColor: '#343a40',
+            labelBoxBkgColor: '#e9ecef',
+            labelBoxBorderColor: '#d0d5db',
+            labelTextColor: '#343a40',
+            loopTextColor: '#343a40'
+          }
+        });
+      } catch (e) { flush('init-fail'); return; }
+      flush(null);
+    }, function () { flush('load-fail'); });
+  }
+
+  // 兼容旧语料：flowchart 节点标签里的 ()/{} 必须加引号，mermaid 才能解析
+  function fixMermaidLabels(src) {
+    return String(src).replace(/([\w\u4e00-\u9fff-]+)\[([^\[\]\n]*)\]/g, function (m, id, inner) {
+      if (/^[\(\[\{>"']/.test(inner)) return m; // 其他形状或已引用
+      if (!/[(){}]/.test(inner)) return m;
+      return id + '["' + inner.replace(/"/g, '&quot;') + '"]';
+    });
+  }
+
+  function renderMermaid(root) {
+    var codes = root.querySelectorAll('pre > code.language-mermaid');
+    if (!codes.length) return;
+    var blocks = [];
+    for (var i = 0; i < codes.length; i++) {
+      var fig = document.createElement('figure');
+      fig.className = 'diagram';
+      fig.setAttribute('data-src', codes[i].textContent || '');
+      codes[i].parentNode.parentNode.replaceChild(fig, codes[i].parentNode);
+      blocks.push(fig);
+    }
+    loadMermaid(function (err) {
+      for (var j = 0; j < blocks.length; j++) {
+        (function (fig, n) {
+          if (!fig.isConnected) return;
+          var src = fig.getAttribute('data-src') || '';
+          var id = 'mmd-' + Date.now() + '-' + n;
+          function fail(msg) {
+            var stray = document.getElementById('d' + id);
+            if (stray) stray.parentNode.removeChild(stray);
+            if (!fig.isConnected) return;
+            fig.innerHTML = '<p class="diagram-error">' + msg + '</p>' +
+              '<pre class="mermaid-fallback"><code>' + esc(src) + '</code></pre>';
+          }
+          if (err) { fail('图表组件加载失败，已显示源码。'); return; }
+          var p;
+          try { p = window.mermaid.render(id, fixMermaidLabels(src)); } catch (e) { p = Promise.reject(e); }
+          p.then(function (out) {
+            if (!fig.isConnected) return;
+            var svgText = typeof out === 'string' ? out : (out && out.svg);
+            if (!svgText) { fail('图表渲染失败，已显示源码。'); return; }
+            fig.innerHTML = svgText;
+            var svg = fig.querySelector('svg');
+            if (svg) {
+              svg.setAttribute('role', 'img');
+              // 按图自身视口宽度渲染（上限为阅读列 2 倍）：宽图在容器内横向滚动，而不是缩到不可读
+              var vb = (svg.getAttribute('viewBox') || '').split(/[ ,]+/);
+              var w = parseFloat(vb[2]);
+              if (w > 0) {
+                var cap = Math.max(720, Math.round((fig.clientWidth || 0) * 2));
+                svg.removeAttribute('style');
+                svg.setAttribute('width', String(Math.round(Math.min(w, cap))));
+              }
+            }
+          }, function () { fail('图表渲染失败，已显示源码。'); });
+        })(blocks[j], j);
+      }
+    });
+  }
+
+  function enhanceArticle() {
+    var body = $('r-body');
+    if (!body) return;
+    wrapTables(body);
+    renderMermaid(body);
+    addCopyButtons(body);
+    requestAnimationFrame(updateProgress);
   }
 
   /* ---------- FSA 彩蛋（DESIGN §4 D）：浏览器直开本地目录，手边无 mad 二进制时的兜底 ---------- */
@@ -831,7 +1057,7 @@
     state = { q: '', p: '', read: '', src: '', sel: 0 };
     var h = parseHash();
     state.q = h.q; state.p = h.p; state.read = h.read; state.src = h.src || curKey || '';
-    if (!document.activeElement || document.activeElement.id !== 'q') $('q').value = state.q;
+    if (!$('q') || $('q').value !== state.q) $('q').value = state.q;
     if (fsa) { // FSA 模式：数据已在内存，直渲染
       renderTabs(); renderTree();
       if (state.read) { openRead(state.read); return; }
@@ -887,7 +1113,8 @@
   /* ---------- 键盘流 ---------- */
   function bind() {
     window.addEventListener('hashchange', apply);
-    window.addEventListener('resize', measureTopbar);
+    window.addEventListener('resize', function () { measureTopbar(); updateProgress(); });
+    window.addEventListener('load', measureTopbar);
     measureTopbar();
     var timer = null;
     $('q').addEventListener('input', function () {
@@ -925,7 +1152,7 @@
     window.addEventListener('scroll', function () {
       if (tocTick) return;
       tocTick = true;
-      requestAnimationFrame(function () { tocTick = false; updateTocActive(); });
+      requestAnimationFrame(function () { tocTick = false; updateTocActive(); updateProgress(); });
     }, { passive: true });
     document.addEventListener('click', function (e) {
       var tr = e.target.closest ? e.target.closest('tr.hit') : null;
