@@ -1047,7 +1047,9 @@
   }
   function commit() {
     var parts = [];
-    if (state.src && state.src !== defaultSrc) parts.push('src=' + encodeURIComponent(state.src));
+    // 当前加载源不等于 state.src 时必须写 src：否则切回默认源时 src 被省略，
+    // apply() 按 curKey 回填，会「点了没反应」
+    if (state.src && (state.src !== defaultSrc || state.src !== curKey)) parts.push('src=' + encodeURIComponent(state.src));
     if (state.q) parts.push('q=' + encodeURIComponent(state.q));
     if (state.p) parts.push('p=' + encodeURIComponent(state.p));
     if (state.read) parts.push('read=' + encodeURIComponent(state.read));
@@ -1172,6 +1174,7 @@
       if (tab) {
         var tabKey = tab.getAttribute('data-key');
         state.src = tabKey; // 写 hash = 深链可分享（§2.4）
+        state.p = ''; // 章节过滤是源内前缀，换源即失效
         state.read = sourceEntry(tabKey);
         setReader(false);
         commit();
