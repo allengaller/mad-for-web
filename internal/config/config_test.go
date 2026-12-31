@@ -59,17 +59,17 @@ func TestLoadRepoConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 源数量随用户注册变化，只要求必需源在场（产/学/研）
+	// 源数量随用户注册变化，只要求代表源在场（industry/wiki/research/zen）
 	keys := map[string]bool{}
 	for _, s := range cfg.Sources {
 		keys[s.Key] = true
 	}
-	for _, want := range []string{"产", "学", "研"} {
+	for _, want := range []string{"industry", "wiki", "research", "zen"} {
 		if !keys[want] {
 			t.Fatalf("missing source %q, got %v", want, keys)
 		}
 	}
-	if cfg.Active != "学" {
+	if cfg.Active != "wiki" {
 		t.Errorf("active = %s", cfg.Active)
 	}
 	if cfg.Search.TopK != 20 || cfg.Content.HTML != "iframe" || !cfg.Content.AllowScripts {
@@ -80,14 +80,14 @@ func TestLoadRepoConfig(t *testing.T) {
 			t.Errorf("tilde not expanded: %s", s.Root)
 		}
 	}
-	// 研 is a subdirectory of 学 — root may point anywhere.
-	if cfg.Sources[2].Key != "研" {
+	// 第三个源是 research（顺序以仓库 mad.json 为准）
+	if cfg.Sources[2].Key != "research" {
 		t.Errorf("third source = %+v", cfg.Sources[2])
 	}
-	// 产 源默认落在工作台（v0.7 entry）
+	// v0.7 entry 仍可解析：仓库配置未声明 entry 时应为空
 	for _, s := range cfg.Sources {
-		if s.Key == "产" && s.Entry != "console/index.html" {
-			t.Errorf("产 entry = %q", s.Entry)
+		if s.Entry != "" {
+			t.Errorf("%s entry = %q，仓库配置未声明 entry", s.Key, s.Entry)
 		}
 	}
 }
@@ -137,7 +137,7 @@ func TestLookupOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Sources) < 3 || cfg.Active != "学" {
+	if len(cfg.Sources) < 3 || cfg.Active != "wiki" {
 		t.Errorf("bundled default broken: active=%s sources=%d", cfg.Active, len(cfg.Sources))
 	}
 }

@@ -1,27 +1,36 @@
 {
   "protocol": 1,
-  "active": "学",
+  "active": "wiki",
   "sources": [
     {
-      "key": "产",
-      "name": "产业",
-      "root": "~/Documents/GitHub/allengaller/mad-ai/console",
-      "entry": "console/index.html"
+      "key": "industry",
+      "name": "industry",
+      "root": "~/Documents/GitHub/allengaller/mad-ai/industry"
     },
     {
-      "key": "学",
-      "name": "学习",
+      "key": "wiki",
+      "name": "wiki",
       "root": "~/Documents/GitHub/allengaller/mad-ai/wiki"
     },
     {
-      "key": "研",
-      "name": "研究",
-      "root": "~/Documents/GitHub/allengaller/mad-ai/wiki/20_论文精读"
+      "key": "research",
+      "name": "research",
+      "root": "~/Documents/GitHub/allengaller/mad-ai/research"
     },
     {
-      "key": "禅",
-      "name": "禅学",
-      "root": "~/Documents/GitHub/zenx-global/zenx-database/content"
+      "key": "book",
+      "name": "book",
+      "root": "~/Documents/GitHub/allengaller/mad-ai/book"
+    },
+    {
+      "key": "career",
+      "name": "career",
+      "root": "~/Documents/GitHub/allengaller/mad-ai/career"
+    },
+    {
+      "key": "zen",
+      "name": "zen",
+      "root": "~/Documents/GitHub/allengaller/mad-zen/content"
     }
   ],
   "build": {

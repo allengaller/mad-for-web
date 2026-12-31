@@ -26,6 +26,11 @@
       "key": "career",
       "name": "career",
       "root": "~/Documents/GitHub/allengaller/mad-ai/career"
+    },
+    {
+      "key": "zen",
+      "name": "zen",
+      "root": "~/Documents/GitHub/allengaller/mad-zen/content"
     }
   ],
   "build": {
